@@ -12,7 +12,6 @@ func TestAccPrivateNetworkEndpointResourceDefault(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
-		CheckDestroy:             testAccCheckPrivateNetworkEndpointDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccPrivateNetworkEndpointResourceConfig(),
@@ -48,23 +47,20 @@ func testAccPrivateNetworkEndpointResourceConfig() string {
 resource "railway_private_network" "test" {
   project_id     = "%s"
   environment_id = "%s"
-  name           = "acc-endpoint-network"
+  name           = "railway"
 }
 
 resource "railway_private_network_endpoint" "test" {
   private_network_id = railway_private_network.test.id
   service_id         = "%s"
   environment_id     = "%s"
-  service_name       = "acc-test-service"
 }
 `, testAccProjectId, testAccEnvironmentId, testAccServiceId, testAccEnvironmentId)
 }
 
 func TestPrivateNetworkEndpointResource_basic(t *testing.T) {
 	fixtures := mockFixtures{
-		"createOrGetPrivateNetworkEndpoint": `{"data":{"privateNetworkEndpointCreateOrGet":{"publicId":"pne-abc","dnsName":"my-service.internal","privateIps":["10.0.0.1"],"serviceInstanceId":"si-123","tags":[]}}}`,
-		"getPrivateNetworkEndpoint":         `{"data":{"privateNetworkEndpoint":{"publicId":"pne-abc","dnsName":"my-service.internal","privateIps":["10.0.0.1"],"serviceInstanceId":"si-123","tags":[]}}}`,
-		"deletePrivateNetworkEndpoint":      `{"data":{"privateNetworkEndpointDelete":true}}`,
+		"getPrivateNetworkEndpoint": `{"data":{"privateNetworkEndpoint":{"publicId":"pne-abc","dnsName":"my-service.internal","privateIps":["10.0.0.1"],"serviceInstanceId":"si-123","tags":[]}}}`,
 	}
 
 	server := newMockGraphQLServer(t, fixtures)
@@ -79,7 +75,6 @@ resource "railway_private_network_endpoint" "test" {
   private_network_id = "pn-abc"
   service_id         = "00000000-0000-0000-0000-000000000003"
   environment_id     = "00000000-0000-0000-0000-000000000002"
-  service_name       = "my-service"
 }
 `,
 				Check: resource.ComposeAggregateTestCheckFunc(
@@ -95,10 +90,8 @@ resource "railway_private_network_endpoint" "test" {
 
 func TestPrivateNetworkEndpointResource_withDnsName(t *testing.T) {
 	fixtures := mockFixtures{
-		"createOrGetPrivateNetworkEndpoint": `{"data":{"privateNetworkEndpointCreateOrGet":{"publicId":"pne-abc","dnsName":"my-service.internal","privateIps":["10.0.0.1"],"serviceInstanceId":"si-123","tags":[]}}}`,
-		"renamePrivateNetworkEndpoint":      `{"data":{"privateNetworkEndpointRename":true}}`,
-		"getPrivateNetworkEndpoint":         `{"data":{"privateNetworkEndpoint":{"publicId":"pne-abc","dnsName":"custom-name","privateIps":["10.0.0.1"],"serviceInstanceId":"si-123","tags":[]}}}`,
-		"deletePrivateNetworkEndpoint":      `{"data":{"privateNetworkEndpointDelete":true}}`,
+		"renamePrivateNetworkEndpoint": `{"data":{"privateNetworkEndpointRename":true}}`,
+		"getPrivateNetworkEndpoint":    `{"data":{"privateNetworkEndpoint":{"publicId":"pne-abc","dnsName":"custom-name","privateIps":["10.0.0.1"],"serviceInstanceId":"si-123","tags":[]}}}`,
 	}
 
 	server := newMockGraphQLServer(t, fixtures)
@@ -113,7 +106,6 @@ resource "railway_private_network_endpoint" "test" {
   private_network_id = "pn-abc"
   service_id         = "00000000-0000-0000-0000-000000000003"
   environment_id     = "00000000-0000-0000-0000-000000000002"
-  service_name       = "my-service"
   dns_name           = "custom-name"
 }
 `,
@@ -130,9 +122,7 @@ resource "railway_private_network_endpoint" "test" {
 
 func TestPrivateNetworkEndpointResource_disappears(t *testing.T) {
 	srv, disappear := newDisappearsMockServer(t, mockFixtures{
-		"createOrGetPrivateNetworkEndpoint": `{"data":{"privateNetworkEndpointCreateOrGet":{"publicId":"pne-dis","dnsName":"my-service.internal","privateIps":["10.0.0.1"],"serviceInstanceId":"si-123","tags":[]}}}`,
-		"getPrivateNetworkEndpoint":         `{"data":{"privateNetworkEndpoint":{"publicId":"pne-dis","dnsName":"my-service.internal","privateIps":["10.0.0.1"],"serviceInstanceId":"si-123","tags":[]}}}`,
-		"deletePrivateNetworkEndpoint":      `{"data":{"privateNetworkEndpointDelete":true}}`,
+		"getPrivateNetworkEndpoint": `{"data":{"privateNetworkEndpoint":{"publicId":"pne-dis","dnsName":"my-service.internal","privateIps":["10.0.0.1"],"serviceInstanceId":"si-123","tags":[]}}}`,
 	}, "getPrivateNetworkEndpoint")
 	defer srv.Close()
 
@@ -145,7 +135,6 @@ resource "railway_private_network_endpoint" "test" {
   private_network_id = "pn-abc"
   service_id         = "00000000-0000-0000-0000-000000000003"
   environment_id     = "00000000-0000-0000-0000-000000000002"
-  service_name       = "my-service"
 }
 `,
 				Check: resource.ComposeAggregateTestCheckFunc(
@@ -163,9 +152,7 @@ resource "railway_private_network_endpoint" "test" {
 
 func TestPrivateNetworkEndpointResource_import(t *testing.T) {
 	fixtures := mockFixtures{
-		"createOrGetPrivateNetworkEndpoint": `{"data":{"privateNetworkEndpointCreateOrGet":{"publicId":"pne-abc","dnsName":"my-service.internal","privateIps":["10.0.0.1"],"serviceInstanceId":"si-123","tags":[]}}}`,
-		"getPrivateNetworkEndpoint":         `{"data":{"privateNetworkEndpoint":{"publicId":"pne-abc","dnsName":"my-service.internal","privateIps":["10.0.0.1"],"serviceInstanceId":"si-123","tags":[]}}}`,
-		"deletePrivateNetworkEndpoint":      `{"data":{"privateNetworkEndpointDelete":true}}`,
+		"getPrivateNetworkEndpoint": `{"data":{"privateNetworkEndpoint":{"publicId":"pne-abc","dnsName":"my-service.internal","privateIps":["10.0.0.1"],"serviceInstanceId":"si-123","tags":[]}}}`,
 	}
 
 	server := newMockGraphQLServer(t, fixtures)
@@ -180,7 +167,6 @@ resource "railway_private_network_endpoint" "test" {
   private_network_id = "pn-abc"
   service_id         = "00000000-0000-0000-0000-000000000003"
   environment_id     = "00000000-0000-0000-0000-000000000002"
-  service_name       = "my-service"
 }
 `,
 			},

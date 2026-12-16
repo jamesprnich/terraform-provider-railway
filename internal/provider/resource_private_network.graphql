@@ -14,12 +14,4 @@ query getPrivateNetworks($environmentId: String!) {
   }
 }
 
-mutation createOrGetPrivateNetwork($input: PrivateNetworkCreateOrGetInput!) {
-  privateNetworkCreateOrGet(input: $input) {
-    ...PrivateNetworkFields
-  }
-}
 
-mutation deletePrivateNetworksForEnvironment($environmentId: String!) {
-  privateNetworksForEnvironmentDelete(environmentId: $environmentId)
-}

@@ -128,58 +128,60 @@ func TestAccServiceResource_disappears(t *testing.T) {
 // a service scoped to that fork. This is the v0.11.0 strict-mode pattern.
 // -----------------------------------------------------------------------------
 
-func testAccServiceResourceConfig_basic(name string) string {
-	return fmt.Sprintf(`
-resource "railway_environment" "test" {
+// testAccServiceEnvironment returns the HCL for the environment a test
+// service is scoped to, and the expression that references it. Normally a
+// fresh fork of the fixture environment; on a project token, which cannot
+// create environments, the fixture environment itself.
+func testAccServiceEnvironment(name string) (block, ref string) {
+	if testAccProjectScoped {
+		return "", fmt.Sprintf("%q", testAccEnvironmentId)
+	}
+	return fmt.Sprintf(`resource "railway_environment" "test" {
   name                  = "%s-env"
   project_id            = "%s"
   source_environment_id = "%s"
 }
 
-resource "railway_service" "test" {
+`, name, testAccProjectId, testAccEnvironmentId), "railway_environment.test.id"
+}
+
+func testAccServiceResourceConfig_basic(name string) string {
+	envBlock, envRef := testAccServiceEnvironment(name)
+	return fmt.Sprintf(`
+%sresource "railway_service" "test" {
   name           = "%s"
   project_id     = "%s"
-  environment_id = railway_environment.test.id
+  environment_id = %s
 }
-`, name, testAccProjectId, testAccEnvironmentId, name, testAccProjectId)
+`, envBlock, name, testAccProjectId, envRef)
 }
 
 func testAccServiceResourceConfig_withIcon(name, icon string) string {
+	envBlock, envRef := testAccServiceEnvironment(name)
 	return fmt.Sprintf(`
-resource "railway_environment" "test" {
-  name                  = "%s-env"
-  project_id            = "%s"
-  source_environment_id = "%s"
-}
-
-resource "railway_service" "test" {
+%sresource "railway_service" "test" {
   name           = "%s"
   project_id     = "%s"
-  environment_id = railway_environment.test.id
+  environment_id = %s
   icon           = "%s"
 }
-`, name, testAccProjectId, testAccEnvironmentId, name, testAccProjectId, icon)
+`, envBlock, name, testAccProjectId, envRef, icon)
 }
 
 func testAccServiceResourceConfig_withVolume(name string) string {
+	envBlock, envRef := testAccServiceEnvironment(name)
 	return fmt.Sprintf(`
-resource "railway_environment" "test" {
-  name                  = "%s-env"
-  project_id            = "%s"
-  source_environment_id = "%s"
-}
-
-resource "railway_service" "test" {
+%sresource "railway_service" "test" {
   name           = "%s"
   project_id     = "%s"
-  environment_id = railway_environment.test.id
+  environment_id = %s
 
   volume = {
     name       = "data"
     mount_path = "/data"
   }
 }
-`, name, testAccProjectId, testAccEnvironmentId, name, testAccProjectId)
+`, envBlock, name, testAccProjectId, envRef)
 }
 
 // testAccServiceImportStateIdFunc returns an import-id function that produces

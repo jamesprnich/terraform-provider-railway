@@ -78,6 +78,14 @@ query getServiceInstanceDetailed(
 # @genqlient(for: "ServiceInstanceUpdateInput.sleepApplication", omitempty: true, pointer: true)
 # @genqlient(for: "ServiceInstanceUpdateInput.overlapSeconds", omitempty: true, pointer: true)
 # @genqlient(for: "ServiceInstanceUpdateInput.drainingSeconds", omitempty: true, pointer: true)
+# Optional fields Railway added after July 2026; omitted unless set.
+# @genqlient(for: "ServiceInstanceUpdateInput.autoInstrumentationEnabled", omitempty: true, pointer: true)
+# @genqlient(for: "ServiceInstanceUpdateInput.healthcheckCommand", omitempty: true, pointer: true)
+# @genqlient(for: "ServiceInstanceUpdateInput.healthcheckPort", omitempty: true, pointer: true)
+# @genqlient(for: "ServiceInstanceUpdateInput.healthcheckType", omitempty: true, pointer: true)
+# @genqlient(for: "ServiceInstanceUpdateInput.hideUnhealthyReplicas", omitempty: true, pointer: true)
+# @genqlient(for: "ServiceInstanceUpdateInput.preDeployTimeoutSeconds", omitempty: true, pointer: true)
+# @genqlient(for: "ServiceInstanceUpdateInput.tracingEnabled", omitempty: true, pointer: true)
 mutation updateServiceInstanceInEnvironment(
   $environmentId: String!
   $serviceId: String!

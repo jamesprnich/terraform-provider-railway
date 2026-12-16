@@ -8,6 +8,7 @@ import (
 )
 
 func TestAccProjectResourceDefault(t *testing.T) {
+	testAccSkipIfProjectScoped(t, "creates and deletes its own Railway project")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -73,6 +74,7 @@ func TestAccProjectResourceDefault(t *testing.T) {
 }
 
 func TestAccProjectResourceNonDefault(t *testing.T) {
+	testAccSkipIfProjectScoped(t, "creates and deletes its own Railway project")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -138,6 +140,7 @@ func TestAccProjectResourceNonDefault(t *testing.T) {
 }
 
 func TestAccProjectResource_disappears(t *testing.T) {
+	testAccSkipIfProjectScoped(t, "creates and deletes its own Railway project")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,

@@ -101,6 +101,11 @@ func TestMain(m *testing.M) {
 		os.Exit(m.Run())
 	}
 
+	// A project token runs inside its one project only (testing_scope_test.go).
+	if testAccProjectScoped {
+		os.Exit(runProjectScoped(m))
+	}
+
 	if testAccWorkspaceId == "" {
 		log.Fatal("RAILWAY_TEST_WORKSPACE_ID must be set for acceptance tests")
 	}

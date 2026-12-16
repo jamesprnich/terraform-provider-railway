@@ -1,0 +1,17 @@
+query getServiceEdgeRules($serviceId: String!, $environmentId: String!) {
+  serviceInstance(serviceId: $serviceId, environmentId: $environmentId) {
+    # @genqlient(pointer: true)
+    edgeConfig {
+      id
+      edgeRules
+    }
+  }
+}
+
+# edgeRules is sent even when nil: JSON null clears the ruleset.
+mutation updateServiceEdgeRules($input: UpdateServiceEdgeRulesInput!) {
+  updateServiceEdgeRules(input: $input) {
+    id
+    edgeRules
+  }
+}

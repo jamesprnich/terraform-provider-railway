@@ -9,6 +9,7 @@ import (
 )
 
 func TestAccDeploymentTriggerResourceDefault(t *testing.T) {
+	testAccSkipIfProjectScoped(t, "Railway refuses deploymentTriggerCreate to a project token (Bad Access)")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -52,6 +53,7 @@ func TestAccDeploymentTriggerResourceDefault(t *testing.T) {
 }
 
 func TestAccDeploymentTriggerResource_disappears(t *testing.T) {
+	testAccSkipIfProjectScoped(t, "Railway refuses deploymentTriggerCreate to a project token (Bad Access)")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,

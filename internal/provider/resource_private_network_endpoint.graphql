@@ -20,17 +20,7 @@ query getPrivateNetworkEndpoint(
   }
 }
 
-mutation createOrGetPrivateNetworkEndpoint(
-  $input: PrivateNetworkEndpointCreateOrGetInput!
-) {
-  privateNetworkEndpointCreateOrGet(input: $input) {
-    ...PrivateNetworkEndpointFields
-  }
-}
 
-mutation deletePrivateNetworkEndpoint($id: String!) {
-  privateNetworkEndpointDelete(id: $id)
-}
 
 mutation renamePrivateNetworkEndpoint(
   $dnsName: String!

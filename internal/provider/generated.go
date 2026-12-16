@@ -332,9 +332,13 @@ func (v *EgressGatewayCreateInput) GetRegion() *string { return v.Region }
 func (v *EgressGatewayCreateInput) GetServiceId() string { return v.ServiceId }
 
 type EgressGatewayServiceTargetInput struct {
-	EnvironmentId string `json:"environmentId"`
-	ServiceId     string `json:"serviceId"`
+	AllEnvironments *bool  `json:"allEnvironments,omitempty"`
+	EnvironmentId   string `json:"environmentId"`
+	ServiceId       string `json:"serviceId"`
 }
+
+// GetAllEnvironments returns EgressGatewayServiceTargetInput.AllEnvironments, and is useful for accessing the field via an interface.
+func (v *EgressGatewayServiceTargetInput) GetAllEnvironments() *bool { return v.AllEnvironments }
 
 // GetEnvironmentId returns EgressGatewayServiceTargetInput.EnvironmentId, and is useful for accessing the field via an interface.
 func (v *EgressGatewayServiceTargetInput) GetEnvironmentId() string { return v.EnvironmentId }
@@ -422,6 +426,14 @@ type EnvironmentSourceEnvironment struct {
 // GetId returns EnvironmentSourceEnvironment.Id, and is useful for accessing the field via an interface.
 func (v *EnvironmentSourceEnvironment) GetId() string { return v.Id }
 
+type HealthcheckType string
+
+const (
+	HealthcheckTypeExec HealthcheckType = "EXEC"
+	HealthcheckTypeHttp HealthcheckType = "HTTP"
+	HealthcheckTypeTcp  HealthcheckType = "TCP"
+)
+
 // NotificationRuleFields includes the GraphQL fields of NotificationRule requested by the fragment NotificationRuleFields.
 type NotificationRuleFields struct {
 	Id                    string                                              `json:"id"`
@@ -458,7 +470,8 @@ func (v *NotificationRuleFields) GetChannels() []NotificationRuleFieldsChannelsN
 
 // NotificationRuleFieldsChannelsNotificationChannel includes the requested fields of the GraphQL type NotificationChannel.
 type NotificationRuleFieldsChannelsNotificationChannel struct {
-	Id     string          `json:"id"`
+	Id string `json:"id"`
+	// Webhook header values are write-only: the read side carries header names with null values.
 	Config json.RawMessage `json:"config"`
 }
 
@@ -478,50 +491,6 @@ const (
 	NotificationSeverityNotice   NotificationSeverity = "NOTICE"
 	NotificationSeverityWarning  NotificationSeverity = "WARNING"
 )
-
-type PrivateNetworkCreateOrGetInput struct {
-	EnvironmentId string   `json:"environmentId"`
-	Name          string   `json:"name"`
-	ProjectId     string   `json:"projectId"`
-	Tags          []string `json:"tags"`
-}
-
-// GetEnvironmentId returns PrivateNetworkCreateOrGetInput.EnvironmentId, and is useful for accessing the field via an interface.
-func (v *PrivateNetworkCreateOrGetInput) GetEnvironmentId() string { return v.EnvironmentId }
-
-// GetName returns PrivateNetworkCreateOrGetInput.Name, and is useful for accessing the field via an interface.
-func (v *PrivateNetworkCreateOrGetInput) GetName() string { return v.Name }
-
-// GetProjectId returns PrivateNetworkCreateOrGetInput.ProjectId, and is useful for accessing the field via an interface.
-func (v *PrivateNetworkCreateOrGetInput) GetProjectId() string { return v.ProjectId }
-
-// GetTags returns PrivateNetworkCreateOrGetInput.Tags, and is useful for accessing the field via an interface.
-func (v *PrivateNetworkCreateOrGetInput) GetTags() []string { return v.Tags }
-
-type PrivateNetworkEndpointCreateOrGetInput struct {
-	EnvironmentId    string   `json:"environmentId"`
-	PrivateNetworkId string   `json:"privateNetworkId"`
-	ServiceId        string   `json:"serviceId"`
-	ServiceName      string   `json:"serviceName"`
-	Tags             []string `json:"tags"`
-}
-
-// GetEnvironmentId returns PrivateNetworkEndpointCreateOrGetInput.EnvironmentId, and is useful for accessing the field via an interface.
-func (v *PrivateNetworkEndpointCreateOrGetInput) GetEnvironmentId() string { return v.EnvironmentId }
-
-// GetPrivateNetworkId returns PrivateNetworkEndpointCreateOrGetInput.PrivateNetworkId, and is useful for accessing the field via an interface.
-func (v *PrivateNetworkEndpointCreateOrGetInput) GetPrivateNetworkId() string {
-	return v.PrivateNetworkId
-}
-
-// GetServiceId returns PrivateNetworkEndpointCreateOrGetInput.ServiceId, and is useful for accessing the field via an interface.
-func (v *PrivateNetworkEndpointCreateOrGetInput) GetServiceId() string { return v.ServiceId }
-
-// GetServiceName returns PrivateNetworkEndpointCreateOrGetInput.ServiceName, and is useful for accessing the field via an interface.
-func (v *PrivateNetworkEndpointCreateOrGetInput) GetServiceName() string { return v.ServiceName }
-
-// GetTags returns PrivateNetworkEndpointCreateOrGetInput.Tags, and is useful for accessing the field via an interface.
-func (v *PrivateNetworkEndpointCreateOrGetInput) GetTags() []string { return v.Tags }
 
 // PrivateNetworkEndpointFields includes the GraphQL fields of PrivateNetworkEndpoint requested by the fragment PrivateNetworkEndpointFields.
 type PrivateNetworkEndpointFields struct {
@@ -655,6 +624,8 @@ func (v *ProjectCreateInput) GetWorkspaceId() *string { return v.WorkspaceId }
 type ProjectCreateRepo struct {
 	Branch       string `json:"branch"`
 	FullRepoName string `json:"fullRepoName"`
+	// Creates the repo's service as a Website when WEBSITE. Null for ordinary services.
+	Kind *ServiceKind `json:"kind,omitempty"`
 }
 
 // GetBranch returns ProjectCreateRepo.Branch, and is useful for accessing the field via an interface.
@@ -662,6 +633,9 @@ func (v *ProjectCreateRepo) GetBranch() string { return v.Branch }
 
 // GetFullRepoName returns ProjectCreateRepo.FullRepoName, and is useful for accessing the field via an interface.
 func (v *ProjectCreateRepo) GetFullRepoName() string { return v.FullRepoName }
+
+// GetKind returns ProjectCreateRepo.Kind, and is useful for accessing the field via an interface.
+func (v *ProjectCreateRepo) GetKind() *ServiceKind { return v.Kind }
 
 // ProjectEnvironmentsProjectEnvironmentsConnection includes the requested fields of the GraphQL type ProjectEnvironmentsConnection.
 type ProjectEnvironmentsProjectEnvironmentsConnection struct {
@@ -901,8 +875,10 @@ func (v *Service) GetProjectId() string { return v.ProjectId }
 type ServiceCreateInput struct {
 	Branch *string `json:"branch,omitempty"`
 	// Environment ID. If the specified environment is a fork, the service will only be created in it. Otherwise it will created in all environments that are not forks of other environments
-	EnvironmentId       *string                   `json:"environmentId,omitempty"`
-	Icon                *string                   `json:"icon,omitempty"`
+	EnvironmentId *string `json:"environmentId,omitempty"`
+	Icon          *string `json:"icon,omitempty"`
+	// Creates a Website when WEBSITE. Null for an ordinary service.
+	Kind                *ServiceKind              `json:"kind,omitempty"`
 	Name                *string                   `json:"name,omitempty"`
 	ProjectId           string                    `json:"projectId"`
 	RegistryCredentials *RegistryCredentialsInput `json:"registryCredentials,omitempty"`
@@ -922,6 +898,9 @@ func (v *ServiceCreateInput) GetEnvironmentId() *string { return v.EnvironmentId
 
 // GetIcon returns ServiceCreateInput.Icon, and is useful for accessing the field via an interface.
 func (v *ServiceCreateInput) GetIcon() *string { return v.Icon }
+
+// GetKind returns ServiceCreateInput.Kind, and is useful for accessing the field via an interface.
+func (v *ServiceCreateInput) GetKind() *ServiceKind { return v.Kind }
 
 // GetName returns ServiceCreateInput.Name, and is useful for accessing the field via an interface.
 func (v *ServiceCreateInput) GetName() *string { return v.Name }
@@ -1030,29 +1009,43 @@ func (v *ServiceInstanceLimitsUpdateInput) GetServiceId() string { return v.Serv
 func (v *ServiceInstanceLimitsUpdateInput) GetVCPUs() *float64 { return v.VCPUs }
 
 type ServiceInstanceUpdateInput struct {
-	BuildCommand            *string                   `json:"buildCommand,omitempty"`
-	Builder                 *Builder                  `json:"builder,omitempty"`
-	CronSchedule            *string                   `json:"cronSchedule"`
-	DockerfilePath          string                    `json:"dockerfilePath"`
-	DrainingSeconds         *int                      `json:"drainingSeconds,omitempty"`
-	HealthcheckPath         *string                   `json:"healthcheckPath,omitempty"`
-	HealthcheckTimeout      *int                      `json:"healthcheckTimeout,omitempty"`
-	Ipv6EgressEnabled       bool                      `json:"ipv6EgressEnabled"`
-	MultiRegionConfig       *map[string]interface{}   `json:"multiRegionConfig,omitempty"`
-	NixpacksPlan            *map[string]interface{}   `json:"nixpacksPlan,omitempty"`
-	NumReplicas             *int                      `json:"numReplicas,omitempty"`
-	OverlapSeconds          *int                      `json:"overlapSeconds,omitempty"`
-	PreDeployCommand        *[]string                 `json:"preDeployCommand,omitempty"`
-	RailwayConfigFile       *string                   `json:"railwayConfigFile,omitempty"`
-	Region                  *string                   `json:"region,omitempty"`
-	RegistryCredentials     *RegistryCredentialsInput `json:"registryCredentials,omitempty"`
-	RestartPolicyMaxRetries *int                      `json:"restartPolicyMaxRetries,omitempty"`
-	RestartPolicyType       *RestartPolicyType        `json:"restartPolicyType,omitempty"`
-	RootDirectory           *string                   `json:"rootDirectory,omitempty"`
-	SleepApplication        *bool                     `json:"sleepApplication,omitempty"`
-	Source                  *ServiceSourceInput       `json:"source,omitempty"`
-	StartCommand            *string                   `json:"startCommand,omitempty"`
-	WatchPatterns           *[]string                 `json:"watchPatterns,omitempty"`
+	// Instrument the service's processes with eBPF (OBI) while its tracing is on. Reaches running containers within about a minute, no redeploy needed.
+	AutoInstrumentationEnabled *bool                     `json:"autoInstrumentationEnabled,omitempty"`
+	BuildCommand               *string                   `json:"buildCommand,omitempty"`
+	Builder                    *Builder                  `json:"builder,omitempty"`
+	CronSchedule               *string                   `json:"cronSchedule"`
+	DockerfilePath             string                    `json:"dockerfilePath"`
+	DrainingSeconds            *int                      `json:"drainingSeconds,omitempty"`
+	HealthcheckCommand         *string                   `json:"healthcheckCommand,omitempty"`
+	HealthcheckPath            *string                   `json:"healthcheckPath,omitempty"`
+	HealthcheckPort            *int                      `json:"healthcheckPort,omitempty"`
+	HealthcheckTimeout         *int                      `json:"healthcheckTimeout,omitempty"`
+	HealthcheckType            *HealthcheckType          `json:"healthcheckType,omitempty"`
+	HideUnhealthyReplicas      *bool                     `json:"hideUnhealthyReplicas,omitempty"`
+	Ipv6EgressEnabled          bool                      `json:"ipv6EgressEnabled"`
+	MultiRegionConfig          *map[string]interface{}   `json:"multiRegionConfig,omitempty"`
+	NixpacksPlan               *map[string]interface{}   `json:"nixpacksPlan,omitempty"`
+	NumReplicas                *int                      `json:"numReplicas,omitempty"`
+	OverlapSeconds             *int                      `json:"overlapSeconds,omitempty"`
+	PreDeployCommand           *[]string                 `json:"preDeployCommand,omitempty"`
+	PreDeployTimeoutSeconds    *int                      `json:"preDeployTimeoutSeconds,omitempty"`
+	RailwayConfigFile          *string                   `json:"railwayConfigFile,omitempty"`
+	Region                     *string                   `json:"region,omitempty"`
+	RegistryCredentials        *RegistryCredentialsInput `json:"registryCredentials,omitempty"`
+	RestartPolicyMaxRetries    *int                      `json:"restartPolicyMaxRetries,omitempty"`
+	RestartPolicyType          *RestartPolicyType        `json:"restartPolicyType,omitempty"`
+	RootDirectory              *string                   `json:"rootDirectory,omitempty"`
+	SleepApplication           *bool                     `json:"sleepApplication,omitempty"`
+	Source                     *ServiceSourceInput       `json:"source,omitempty"`
+	StartCommand               *string                   `json:"startCommand,omitempty"`
+	// Trace requests to the service in this environment. Takes effect at the edge within seconds and in the app on the next deploy.
+	TracingEnabled *bool     `json:"tracingEnabled,omitempty"`
+	WatchPatterns  *[]string `json:"watchPatterns,omitempty"`
+}
+
+// GetAutoInstrumentationEnabled returns ServiceInstanceUpdateInput.AutoInstrumentationEnabled, and is useful for accessing the field via an interface.
+func (v *ServiceInstanceUpdateInput) GetAutoInstrumentationEnabled() *bool {
+	return v.AutoInstrumentationEnabled
 }
 
 // GetBuildCommand returns ServiceInstanceUpdateInput.BuildCommand, and is useful for accessing the field via an interface.
@@ -1070,11 +1063,23 @@ func (v *ServiceInstanceUpdateInput) GetDockerfilePath() string { return v.Docke
 // GetDrainingSeconds returns ServiceInstanceUpdateInput.DrainingSeconds, and is useful for accessing the field via an interface.
 func (v *ServiceInstanceUpdateInput) GetDrainingSeconds() *int { return v.DrainingSeconds }
 
+// GetHealthcheckCommand returns ServiceInstanceUpdateInput.HealthcheckCommand, and is useful for accessing the field via an interface.
+func (v *ServiceInstanceUpdateInput) GetHealthcheckCommand() *string { return v.HealthcheckCommand }
+
 // GetHealthcheckPath returns ServiceInstanceUpdateInput.HealthcheckPath, and is useful for accessing the field via an interface.
 func (v *ServiceInstanceUpdateInput) GetHealthcheckPath() *string { return v.HealthcheckPath }
 
+// GetHealthcheckPort returns ServiceInstanceUpdateInput.HealthcheckPort, and is useful for accessing the field via an interface.
+func (v *ServiceInstanceUpdateInput) GetHealthcheckPort() *int { return v.HealthcheckPort }
+
 // GetHealthcheckTimeout returns ServiceInstanceUpdateInput.HealthcheckTimeout, and is useful for accessing the field via an interface.
 func (v *ServiceInstanceUpdateInput) GetHealthcheckTimeout() *int { return v.HealthcheckTimeout }
+
+// GetHealthcheckType returns ServiceInstanceUpdateInput.HealthcheckType, and is useful for accessing the field via an interface.
+func (v *ServiceInstanceUpdateInput) GetHealthcheckType() *HealthcheckType { return v.HealthcheckType }
+
+// GetHideUnhealthyReplicas returns ServiceInstanceUpdateInput.HideUnhealthyReplicas, and is useful for accessing the field via an interface.
+func (v *ServiceInstanceUpdateInput) GetHideUnhealthyReplicas() *bool { return v.HideUnhealthyReplicas }
 
 // GetIpv6EgressEnabled returns ServiceInstanceUpdateInput.Ipv6EgressEnabled, and is useful for accessing the field via an interface.
 func (v *ServiceInstanceUpdateInput) GetIpv6EgressEnabled() bool { return v.Ipv6EgressEnabled }
@@ -1095,6 +1100,11 @@ func (v *ServiceInstanceUpdateInput) GetOverlapSeconds() *int { return v.Overlap
 
 // GetPreDeployCommand returns ServiceInstanceUpdateInput.PreDeployCommand, and is useful for accessing the field via an interface.
 func (v *ServiceInstanceUpdateInput) GetPreDeployCommand() *[]string { return v.PreDeployCommand }
+
+// GetPreDeployTimeoutSeconds returns ServiceInstanceUpdateInput.PreDeployTimeoutSeconds, and is useful for accessing the field via an interface.
+func (v *ServiceInstanceUpdateInput) GetPreDeployTimeoutSeconds() *int {
+	return v.PreDeployTimeoutSeconds
+}
 
 // GetRailwayConfigFile returns ServiceInstanceUpdateInput.RailwayConfigFile, and is useful for accessing the field via an interface.
 func (v *ServiceInstanceUpdateInput) GetRailwayConfigFile() *string { return v.RailwayConfigFile }
@@ -1129,8 +1139,18 @@ func (v *ServiceInstanceUpdateInput) GetSource() *ServiceSourceInput { return v.
 // GetStartCommand returns ServiceInstanceUpdateInput.StartCommand, and is useful for accessing the field via an interface.
 func (v *ServiceInstanceUpdateInput) GetStartCommand() *string { return v.StartCommand }
 
+// GetTracingEnabled returns ServiceInstanceUpdateInput.TracingEnabled, and is useful for accessing the field via an interface.
+func (v *ServiceInstanceUpdateInput) GetTracingEnabled() *bool { return v.TracingEnabled }
+
 // GetWatchPatterns returns ServiceInstanceUpdateInput.WatchPatterns, and is useful for accessing the field via an interface.
 func (v *ServiceInstanceUpdateInput) GetWatchPatterns() *[]string { return v.WatchPatterns }
+
+// What a service is, when it isn't an ordinary service. A Website's builds upload a release that the edge serves.
+type ServiceKind string
+
+const (
+	ServiceKindWebsite ServiceKind = "WEBSITE"
+)
 
 type ServiceSourceInput struct {
 	Image *string `json:"image,omitempty"`
@@ -1292,6 +1312,21 @@ func (v *UpdateNotificationRuleInput) GetEventTypes() []string { return v.EventT
 
 // GetSeverities returns UpdateNotificationRuleInput.Severities, and is useful for accessing the field via an interface.
 func (v *UpdateNotificationRuleInput) GetSeverities() []NotificationSeverity { return v.Severities }
+
+type UpdateServiceEdgeRulesInput struct {
+	EdgeRules     map[string]interface{} `json:"edgeRules"`
+	EnvironmentId string                 `json:"environmentId"`
+	ServiceId     string                 `json:"serviceId"`
+}
+
+// GetEdgeRules returns UpdateServiceEdgeRulesInput.EdgeRules, and is useful for accessing the field via an interface.
+func (v *UpdateServiceEdgeRulesInput) GetEdgeRules() map[string]interface{} { return v.EdgeRules }
+
+// GetEnvironmentId returns UpdateServiceEdgeRulesInput.EnvironmentId, and is useful for accessing the field via an interface.
+func (v *UpdateServiceEdgeRulesInput) GetEnvironmentId() string { return v.EnvironmentId }
+
+// GetServiceId returns UpdateServiceEdgeRulesInput.ServiceId, and is useful for accessing the field via an interface.
+func (v *UpdateServiceEdgeRulesInput) GetServiceId() string { return v.ServiceId }
 
 type VariableCollectionUpsertInput struct {
 	EnvironmentId string `json:"environmentId"`
@@ -1625,24 +1660,6 @@ type __createNotificationRuleInput struct {
 // GetInput returns __createNotificationRuleInput.Input, and is useful for accessing the field via an interface.
 func (v *__createNotificationRuleInput) GetInput() CreateNotificationRuleInput { return v.Input }
 
-// __createOrGetPrivateNetworkEndpointInput is used internally by genqlient
-type __createOrGetPrivateNetworkEndpointInput struct {
-	Input PrivateNetworkEndpointCreateOrGetInput `json:"input"`
-}
-
-// GetInput returns __createOrGetPrivateNetworkEndpointInput.Input, and is useful for accessing the field via an interface.
-func (v *__createOrGetPrivateNetworkEndpointInput) GetInput() PrivateNetworkEndpointCreateOrGetInput {
-	return v.Input
-}
-
-// __createOrGetPrivateNetworkInput is used internally by genqlient
-type __createOrGetPrivateNetworkInput struct {
-	Input PrivateNetworkCreateOrGetInput `json:"input"`
-}
-
-// GetInput returns __createOrGetPrivateNetworkInput.Input, and is useful for accessing the field via an interface.
-func (v *__createOrGetPrivateNetworkInput) GetInput() PrivateNetworkCreateOrGetInput { return v.Input }
-
 // __createProjectInput is used internally by genqlient
 type __createProjectInput struct {
 	Input ProjectCreateInput `json:"input"`
@@ -1738,24 +1755,6 @@ type __deleteNotificationRuleInput struct {
 
 // GetId returns __deleteNotificationRuleInput.Id, and is useful for accessing the field via an interface.
 func (v *__deleteNotificationRuleInput) GetId() string { return v.Id }
-
-// __deletePrivateNetworkEndpointInput is used internally by genqlient
-type __deletePrivateNetworkEndpointInput struct {
-	Id string `json:"id"`
-}
-
-// GetId returns __deletePrivateNetworkEndpointInput.Id, and is useful for accessing the field via an interface.
-func (v *__deletePrivateNetworkEndpointInput) GetId() string { return v.Id }
-
-// __deletePrivateNetworksForEnvironmentInput is used internally by genqlient
-type __deletePrivateNetworksForEnvironmentInput struct {
-	EnvironmentId string `json:"environmentId"`
-}
-
-// GetEnvironmentId returns __deletePrivateNetworksForEnvironmentInput.EnvironmentId, and is useful for accessing the field via an interface.
-func (v *__deletePrivateNetworksForEnvironmentInput) GetEnvironmentId() string {
-	return v.EnvironmentId
-}
 
 // __deleteProjectInput is used internally by genqlient
 type __deleteProjectInput struct {
@@ -1964,6 +1963,18 @@ type __getProjectTokensInput struct {
 
 // GetProjectId returns __getProjectTokensInput.ProjectId, and is useful for accessing the field via an interface.
 func (v *__getProjectTokensInput) GetProjectId() string { return v.ProjectId }
+
+// __getServiceEdgeRulesInput is used internally by genqlient
+type __getServiceEdgeRulesInput struct {
+	ServiceId     string `json:"serviceId"`
+	EnvironmentId string `json:"environmentId"`
+}
+
+// GetServiceId returns __getServiceEdgeRulesInput.ServiceId, and is useful for accessing the field via an interface.
+func (v *__getServiceEdgeRulesInput) GetServiceId() string { return v.ServiceId }
+
+// GetEnvironmentId returns __getServiceEdgeRulesInput.EnvironmentId, and is useful for accessing the field via an interface.
+func (v *__getServiceEdgeRulesInput) GetEnvironmentId() string { return v.EnvironmentId }
 
 // __getServiceInput is used internally by genqlient
 type __getServiceInput struct {
@@ -2254,6 +2265,14 @@ type __updateServiceDomainInput struct {
 
 // GetInput returns __updateServiceDomainInput.Input, and is useful for accessing the field via an interface.
 func (v *__updateServiceDomainInput) GetInput() ServiceDomainUpdateInput { return v.Input }
+
+// __updateServiceEdgeRulesInput is used internally by genqlient
+type __updateServiceEdgeRulesInput struct {
+	Input UpdateServiceEdgeRulesInput `json:"input"`
+}
+
+// GetInput returns __updateServiceEdgeRulesInput.Input, and is useful for accessing the field via an interface.
+func (v *__updateServiceEdgeRulesInput) GetInput() UpdateServiceEdgeRulesInput { return v.Input }
 
 // __updateServiceInput is used internally by genqlient
 type __updateServiceInput struct {
@@ -3049,216 +3068,6 @@ func (v *createNotificationRuleResponse) GetNotificationRuleCreate() createNotif
 	return v.NotificationRuleCreate
 }
 
-// createOrGetPrivateNetworkEndpointPrivateNetworkEndpointCreateOrGetPrivateNetworkEndpoint includes the requested fields of the GraphQL type PrivateNetworkEndpoint.
-type createOrGetPrivateNetworkEndpointPrivateNetworkEndpointCreateOrGetPrivateNetworkEndpoint struct {
-	PrivateNetworkEndpointFields `json:"-"`
-}
-
-// GetPublicId returns createOrGetPrivateNetworkEndpointPrivateNetworkEndpointCreateOrGetPrivateNetworkEndpoint.PublicId, and is useful for accessing the field via an interface.
-func (v *createOrGetPrivateNetworkEndpointPrivateNetworkEndpointCreateOrGetPrivateNetworkEndpoint) GetPublicId() string {
-	return v.PrivateNetworkEndpointFields.PublicId
-}
-
-// GetDnsName returns createOrGetPrivateNetworkEndpointPrivateNetworkEndpointCreateOrGetPrivateNetworkEndpoint.DnsName, and is useful for accessing the field via an interface.
-func (v *createOrGetPrivateNetworkEndpointPrivateNetworkEndpointCreateOrGetPrivateNetworkEndpoint) GetDnsName() string {
-	return v.PrivateNetworkEndpointFields.DnsName
-}
-
-// GetPrivateIps returns createOrGetPrivateNetworkEndpointPrivateNetworkEndpointCreateOrGetPrivateNetworkEndpoint.PrivateIps, and is useful for accessing the field via an interface.
-func (v *createOrGetPrivateNetworkEndpointPrivateNetworkEndpointCreateOrGetPrivateNetworkEndpoint) GetPrivateIps() []string {
-	return v.PrivateNetworkEndpointFields.PrivateIps
-}
-
-// GetServiceInstanceId returns createOrGetPrivateNetworkEndpointPrivateNetworkEndpointCreateOrGetPrivateNetworkEndpoint.ServiceInstanceId, and is useful for accessing the field via an interface.
-func (v *createOrGetPrivateNetworkEndpointPrivateNetworkEndpointCreateOrGetPrivateNetworkEndpoint) GetServiceInstanceId() string {
-	return v.PrivateNetworkEndpointFields.ServiceInstanceId
-}
-
-// GetTags returns createOrGetPrivateNetworkEndpointPrivateNetworkEndpointCreateOrGetPrivateNetworkEndpoint.Tags, and is useful for accessing the field via an interface.
-func (v *createOrGetPrivateNetworkEndpointPrivateNetworkEndpointCreateOrGetPrivateNetworkEndpoint) GetTags() []string {
-	return v.PrivateNetworkEndpointFields.Tags
-}
-
-func (v *createOrGetPrivateNetworkEndpointPrivateNetworkEndpointCreateOrGetPrivateNetworkEndpoint) UnmarshalJSON(b []byte) error {
-
-	if string(b) == "null" {
-		return nil
-	}
-
-	var firstPass struct {
-		*createOrGetPrivateNetworkEndpointPrivateNetworkEndpointCreateOrGetPrivateNetworkEndpoint
-		graphql.NoUnmarshalJSON
-	}
-	firstPass.createOrGetPrivateNetworkEndpointPrivateNetworkEndpointCreateOrGetPrivateNetworkEndpoint = v
-
-	err := json.Unmarshal(b, &firstPass)
-	if err != nil {
-		return err
-	}
-
-	err = json.Unmarshal(
-		b, &v.PrivateNetworkEndpointFields)
-	if err != nil {
-		return err
-	}
-	return nil
-}
-
-type __premarshalcreateOrGetPrivateNetworkEndpointPrivateNetworkEndpointCreateOrGetPrivateNetworkEndpoint struct {
-	PublicId string `json:"publicId"`
-
-	DnsName string `json:"dnsName"`
-
-	PrivateIps []string `json:"privateIps"`
-
-	ServiceInstanceId string `json:"serviceInstanceId"`
-
-	Tags []string `json:"tags"`
-}
-
-func (v *createOrGetPrivateNetworkEndpointPrivateNetworkEndpointCreateOrGetPrivateNetworkEndpoint) MarshalJSON() ([]byte, error) {
-	premarshaled, err := v.__premarshalJSON()
-	if err != nil {
-		return nil, err
-	}
-	return json.Marshal(premarshaled)
-}
-
-func (v *createOrGetPrivateNetworkEndpointPrivateNetworkEndpointCreateOrGetPrivateNetworkEndpoint) __premarshalJSON() (*__premarshalcreateOrGetPrivateNetworkEndpointPrivateNetworkEndpointCreateOrGetPrivateNetworkEndpoint, error) {
-	var retval __premarshalcreateOrGetPrivateNetworkEndpointPrivateNetworkEndpointCreateOrGetPrivateNetworkEndpoint
-
-	retval.PublicId = v.PrivateNetworkEndpointFields.PublicId
-	retval.DnsName = v.PrivateNetworkEndpointFields.DnsName
-	retval.PrivateIps = v.PrivateNetworkEndpointFields.PrivateIps
-	retval.ServiceInstanceId = v.PrivateNetworkEndpointFields.ServiceInstanceId
-	retval.Tags = v.PrivateNetworkEndpointFields.Tags
-	return &retval, nil
-}
-
-// createOrGetPrivateNetworkEndpointResponse is returned by createOrGetPrivateNetworkEndpoint on success.
-type createOrGetPrivateNetworkEndpointResponse struct {
-	// Create or get a private network endpoint.
-	PrivateNetworkEndpointCreateOrGet createOrGetPrivateNetworkEndpointPrivateNetworkEndpointCreateOrGetPrivateNetworkEndpoint `json:"privateNetworkEndpointCreateOrGet"`
-}
-
-// GetPrivateNetworkEndpointCreateOrGet returns createOrGetPrivateNetworkEndpointResponse.PrivateNetworkEndpointCreateOrGet, and is useful for accessing the field via an interface.
-func (v *createOrGetPrivateNetworkEndpointResponse) GetPrivateNetworkEndpointCreateOrGet() createOrGetPrivateNetworkEndpointPrivateNetworkEndpointCreateOrGetPrivateNetworkEndpoint {
-	return v.PrivateNetworkEndpointCreateOrGet
-}
-
-// createOrGetPrivateNetworkPrivateNetworkCreateOrGetPrivateNetwork includes the requested fields of the GraphQL type PrivateNetwork.
-type createOrGetPrivateNetworkPrivateNetworkCreateOrGetPrivateNetwork struct {
-	PrivateNetworkFields `json:"-"`
-}
-
-// GetPublicId returns createOrGetPrivateNetworkPrivateNetworkCreateOrGetPrivateNetwork.PublicId, and is useful for accessing the field via an interface.
-func (v *createOrGetPrivateNetworkPrivateNetworkCreateOrGetPrivateNetwork) GetPublicId() string {
-	return v.PrivateNetworkFields.PublicId
-}
-
-// GetProjectId returns createOrGetPrivateNetworkPrivateNetworkCreateOrGetPrivateNetwork.ProjectId, and is useful for accessing the field via an interface.
-func (v *createOrGetPrivateNetworkPrivateNetworkCreateOrGetPrivateNetwork) GetProjectId() string {
-	return v.PrivateNetworkFields.ProjectId
-}
-
-// GetEnvironmentId returns createOrGetPrivateNetworkPrivateNetworkCreateOrGetPrivateNetwork.EnvironmentId, and is useful for accessing the field via an interface.
-func (v *createOrGetPrivateNetworkPrivateNetworkCreateOrGetPrivateNetwork) GetEnvironmentId() string {
-	return v.PrivateNetworkFields.EnvironmentId
-}
-
-// GetName returns createOrGetPrivateNetworkPrivateNetworkCreateOrGetPrivateNetwork.Name, and is useful for accessing the field via an interface.
-func (v *createOrGetPrivateNetworkPrivateNetworkCreateOrGetPrivateNetwork) GetName() string {
-	return v.PrivateNetworkFields.Name
-}
-
-// GetDnsName returns createOrGetPrivateNetworkPrivateNetworkCreateOrGetPrivateNetwork.DnsName, and is useful for accessing the field via an interface.
-func (v *createOrGetPrivateNetworkPrivateNetworkCreateOrGetPrivateNetwork) GetDnsName() string {
-	return v.PrivateNetworkFields.DnsName
-}
-
-// GetNetworkId returns createOrGetPrivateNetworkPrivateNetworkCreateOrGetPrivateNetwork.NetworkId, and is useful for accessing the field via an interface.
-func (v *createOrGetPrivateNetworkPrivateNetworkCreateOrGetPrivateNetwork) GetNetworkId() int64 {
-	return v.PrivateNetworkFields.NetworkId
-}
-
-// GetTags returns createOrGetPrivateNetworkPrivateNetworkCreateOrGetPrivateNetwork.Tags, and is useful for accessing the field via an interface.
-func (v *createOrGetPrivateNetworkPrivateNetworkCreateOrGetPrivateNetwork) GetTags() []string {
-	return v.PrivateNetworkFields.Tags
-}
-
-func (v *createOrGetPrivateNetworkPrivateNetworkCreateOrGetPrivateNetwork) UnmarshalJSON(b []byte) error {
-
-	if string(b) == "null" {
-		return nil
-	}
-
-	var firstPass struct {
-		*createOrGetPrivateNetworkPrivateNetworkCreateOrGetPrivateNetwork
-		graphql.NoUnmarshalJSON
-	}
-	firstPass.createOrGetPrivateNetworkPrivateNetworkCreateOrGetPrivateNetwork = v
-
-	err := json.Unmarshal(b, &firstPass)
-	if err != nil {
-		return err
-	}
-
-	err = json.Unmarshal(
-		b, &v.PrivateNetworkFields)
-	if err != nil {
-		return err
-	}
-	return nil
-}
-
-type __premarshalcreateOrGetPrivateNetworkPrivateNetworkCreateOrGetPrivateNetwork struct {
-	PublicId string `json:"publicId"`
-
-	ProjectId string `json:"projectId"`
-
-	EnvironmentId string `json:"environmentId"`
-
-	Name string `json:"name"`
-
-	DnsName string `json:"dnsName"`
-
-	NetworkId int64 `json:"networkId"`
-
-	Tags []string `json:"tags"`
-}
-
-func (v *createOrGetPrivateNetworkPrivateNetworkCreateOrGetPrivateNetwork) MarshalJSON() ([]byte, error) {
-	premarshaled, err := v.__premarshalJSON()
-	if err != nil {
-		return nil, err
-	}
-	return json.Marshal(premarshaled)
-}
-
-func (v *createOrGetPrivateNetworkPrivateNetworkCreateOrGetPrivateNetwork) __premarshalJSON() (*__premarshalcreateOrGetPrivateNetworkPrivateNetworkCreateOrGetPrivateNetwork, error) {
-	var retval __premarshalcreateOrGetPrivateNetworkPrivateNetworkCreateOrGetPrivateNetwork
-
-	retval.PublicId = v.PrivateNetworkFields.PublicId
-	retval.ProjectId = v.PrivateNetworkFields.ProjectId
-	retval.EnvironmentId = v.PrivateNetworkFields.EnvironmentId
-	retval.Name = v.PrivateNetworkFields.Name
-	retval.DnsName = v.PrivateNetworkFields.DnsName
-	retval.NetworkId = v.PrivateNetworkFields.NetworkId
-	retval.Tags = v.PrivateNetworkFields.Tags
-	return &retval, nil
-}
-
-// createOrGetPrivateNetworkResponse is returned by createOrGetPrivateNetwork on success.
-type createOrGetPrivateNetworkResponse struct {
-	// Create or get a private network.
-	PrivateNetworkCreateOrGet createOrGetPrivateNetworkPrivateNetworkCreateOrGetPrivateNetwork `json:"privateNetworkCreateOrGet"`
-}
-
-// GetPrivateNetworkCreateOrGet returns createOrGetPrivateNetworkResponse.PrivateNetworkCreateOrGet, and is useful for accessing the field via an interface.
-func (v *createOrGetPrivateNetworkResponse) GetPrivateNetworkCreateOrGet() createOrGetPrivateNetworkPrivateNetworkCreateOrGetPrivateNetwork {
-	return v.PrivateNetworkCreateOrGet
-}
-
 // createProjectProjectCreateProject includes the requested fields of the GraphQL type Project.
 type createProjectProjectCreateProject struct {
 	Project `json:"-"`
@@ -3965,31 +3774,9 @@ func (v *deleteNotificationRuleResponse) GetNotificationRuleDelete() bool {
 	return v.NotificationRuleDelete
 }
 
-// deletePrivateNetworkEndpointResponse is returned by deletePrivateNetworkEndpoint on success.
-type deletePrivateNetworkEndpointResponse struct {
-	// Delete a private network endpoint.
-	PrivateNetworkEndpointDelete bool `json:"privateNetworkEndpointDelete"`
-}
-
-// GetPrivateNetworkEndpointDelete returns deletePrivateNetworkEndpointResponse.PrivateNetworkEndpointDelete, and is useful for accessing the field via an interface.
-func (v *deletePrivateNetworkEndpointResponse) GetPrivateNetworkEndpointDelete() bool {
-	return v.PrivateNetworkEndpointDelete
-}
-
-// deletePrivateNetworksForEnvironmentResponse is returned by deletePrivateNetworksForEnvironment on success.
-type deletePrivateNetworksForEnvironmentResponse struct {
-	// Delete all private networks for an environment.
-	PrivateNetworksForEnvironmentDelete bool `json:"privateNetworksForEnvironmentDelete"`
-}
-
-// GetPrivateNetworksForEnvironmentDelete returns deletePrivateNetworksForEnvironmentResponse.PrivateNetworksForEnvironmentDelete, and is useful for accessing the field via an interface.
-func (v *deletePrivateNetworksForEnvironmentResponse) GetPrivateNetworksForEnvironmentDelete() bool {
-	return v.PrivateNetworksForEnvironmentDelete
-}
-
 // deleteProjectResponse is returned by deleteProject on success.
 type deleteProjectResponse struct {
-	// Deletes a project.
+	// Deletes a project immediately, with no way to undo. Prefer projectScheduleDelete, which can be cancelled during a 48 hour grace period.
 	ProjectDelete bool `json:"projectDelete"`
 }
 
@@ -5309,6 +5096,41 @@ type getProjectTokensResponse struct {
 // GetProjectTokens returns getProjectTokensResponse.ProjectTokens, and is useful for accessing the field via an interface.
 func (v *getProjectTokensResponse) GetProjectTokens() getProjectTokensProjectTokensQueryProjectTokensConnection {
 	return v.ProjectTokens
+}
+
+// getServiceEdgeRulesResponse is returned by getServiceEdgeRules on success.
+type getServiceEdgeRulesResponse struct {
+	// Get a service instance belonging to a service and environment
+	ServiceInstance getServiceEdgeRulesServiceInstance `json:"serviceInstance"`
+}
+
+// GetServiceInstance returns getServiceEdgeRulesResponse.ServiceInstance, and is useful for accessing the field via an interface.
+func (v *getServiceEdgeRulesResponse) GetServiceInstance() getServiceEdgeRulesServiceInstance {
+	return v.ServiceInstance
+}
+
+// getServiceEdgeRulesServiceInstance includes the requested fields of the GraphQL type ServiceInstance.
+type getServiceEdgeRulesServiceInstance struct {
+	EdgeConfig *getServiceEdgeRulesServiceInstanceEdgeConfig `json:"edgeConfig"`
+}
+
+// GetEdgeConfig returns getServiceEdgeRulesServiceInstance.EdgeConfig, and is useful for accessing the field via an interface.
+func (v *getServiceEdgeRulesServiceInstance) GetEdgeConfig() *getServiceEdgeRulesServiceInstanceEdgeConfig {
+	return v.EdgeConfig
+}
+
+// getServiceEdgeRulesServiceInstanceEdgeConfig includes the requested fields of the GraphQL type EdgeConfig.
+type getServiceEdgeRulesServiceInstanceEdgeConfig struct {
+	Id        string                 `json:"id"`
+	EdgeRules map[string]interface{} `json:"edgeRules"`
+}
+
+// GetId returns getServiceEdgeRulesServiceInstanceEdgeConfig.Id, and is useful for accessing the field via an interface.
+func (v *getServiceEdgeRulesServiceInstanceEdgeConfig) GetId() string { return v.Id }
+
+// GetEdgeRules returns getServiceEdgeRulesServiceInstanceEdgeConfig.EdgeRules, and is useful for accessing the field via an interface.
+func (v *getServiceEdgeRulesServiceInstanceEdgeConfig) GetEdgeRules() map[string]interface{} {
+	return v.EdgeRules
 }
 
 // getServiceInstanceDetailedResponse is returned by getServiceInstanceDetailed on success.
@@ -7271,6 +7093,31 @@ type updateServiceDomainResponse struct {
 // GetServiceDomainUpdate returns updateServiceDomainResponse.ServiceDomainUpdate, and is useful for accessing the field via an interface.
 func (v *updateServiceDomainResponse) GetServiceDomainUpdate() bool { return v.ServiceDomainUpdate }
 
+// updateServiceEdgeRulesResponse is returned by updateServiceEdgeRules on success.
+type updateServiceEdgeRulesResponse struct {
+	// Replaces the service's edge rules (whole-section replace; null clears). Rules are boolean expressions over request attributes plus one action (block/allow/challenge/redirect/cache_override), evaluated at the edge before requests reach the service. The ruleset is validated server-side; invalid rulesets are rejected with per-rule diagnostics and nothing is written. Rules without an id get a server-assigned stable `rul_` id.
+	UpdateServiceEdgeRules updateServiceEdgeRulesUpdateServiceEdgeRulesEdgeConfig `json:"updateServiceEdgeRules"`
+}
+
+// GetUpdateServiceEdgeRules returns updateServiceEdgeRulesResponse.UpdateServiceEdgeRules, and is useful for accessing the field via an interface.
+func (v *updateServiceEdgeRulesResponse) GetUpdateServiceEdgeRules() updateServiceEdgeRulesUpdateServiceEdgeRulesEdgeConfig {
+	return v.UpdateServiceEdgeRules
+}
+
+// updateServiceEdgeRulesUpdateServiceEdgeRulesEdgeConfig includes the requested fields of the GraphQL type EdgeConfig.
+type updateServiceEdgeRulesUpdateServiceEdgeRulesEdgeConfig struct {
+	Id        string                 `json:"id"`
+	EdgeRules map[string]interface{} `json:"edgeRules"`
+}
+
+// GetId returns updateServiceEdgeRulesUpdateServiceEdgeRulesEdgeConfig.Id, and is useful for accessing the field via an interface.
+func (v *updateServiceEdgeRulesUpdateServiceEdgeRulesEdgeConfig) GetId() string { return v.Id }
+
+// GetEdgeRules returns updateServiceEdgeRulesUpdateServiceEdgeRulesEdgeConfig.EdgeRules, and is useful for accessing the field via an interface.
+func (v *updateServiceEdgeRulesUpdateServiceEdgeRulesEdgeConfig) GetEdgeRules() map[string]interface{} {
+	return v.EdgeRules
+}
+
 // updateServiceInstanceInEnvironmentResponse is returned by updateServiceInstanceInEnvironment on success.
 type updateServiceInstanceInEnvironmentResponse struct {
 	// Update a service instance
@@ -7813,86 +7660,6 @@ fragment NotificationRuleFields on NotificationRule {
 	return &data, err
 }
 
-func createOrGetPrivateNetwork(
-	ctx context.Context,
-	client graphql.Client,
-	input PrivateNetworkCreateOrGetInput,
-) (*createOrGetPrivateNetworkResponse, error) {
-	req := &graphql.Request{
-		OpName: "createOrGetPrivateNetwork",
-		Query: `
-mutation createOrGetPrivateNetwork ($input: PrivateNetworkCreateOrGetInput!) {
-	privateNetworkCreateOrGet(input: $input) {
-		... PrivateNetworkFields
-	}
-}
-fragment PrivateNetworkFields on PrivateNetwork {
-	publicId
-	projectId
-	environmentId
-	name
-	dnsName
-	networkId
-	tags
-}
-`,
-		Variables: &__createOrGetPrivateNetworkInput{
-			Input: input,
-		},
-	}
-	var err error
-
-	var data createOrGetPrivateNetworkResponse
-	resp := &graphql.Response{Data: &data}
-
-	err = client.MakeRequest(
-		ctx,
-		req,
-		resp,
-	)
-
-	return &data, err
-}
-
-func createOrGetPrivateNetworkEndpoint(
-	ctx context.Context,
-	client graphql.Client,
-	input PrivateNetworkEndpointCreateOrGetInput,
-) (*createOrGetPrivateNetworkEndpointResponse, error) {
-	req := &graphql.Request{
-		OpName: "createOrGetPrivateNetworkEndpoint",
-		Query: `
-mutation createOrGetPrivateNetworkEndpoint ($input: PrivateNetworkEndpointCreateOrGetInput!) {
-	privateNetworkEndpointCreateOrGet(input: $input) {
-		... PrivateNetworkEndpointFields
-	}
-}
-fragment PrivateNetworkEndpointFields on PrivateNetworkEndpoint {
-	publicId
-	dnsName
-	privateIps
-	serviceInstanceId
-	tags
-}
-`,
-		Variables: &__createOrGetPrivateNetworkEndpointInput{
-			Input: input,
-		},
-	}
-	var err error
-
-	var data createOrGetPrivateNetworkEndpointResponse
-	resp := &graphql.Response{Data: &data}
-
-	err = client.MakeRequest(
-		ctx,
-		req,
-		resp,
-	)
-
-	return &data, err
-}
-
 func createProject(
 	ctx context.Context,
 	client graphql.Client,
@@ -8327,66 +8094,6 @@ mutation deleteNotificationRule ($id: String!) {
 	var err error
 
 	var data deleteNotificationRuleResponse
-	resp := &graphql.Response{Data: &data}
-
-	err = client.MakeRequest(
-		ctx,
-		req,
-		resp,
-	)
-
-	return &data, err
-}
-
-func deletePrivateNetworkEndpoint(
-	ctx context.Context,
-	client graphql.Client,
-	id string,
-) (*deletePrivateNetworkEndpointResponse, error) {
-	req := &graphql.Request{
-		OpName: "deletePrivateNetworkEndpoint",
-		Query: `
-mutation deletePrivateNetworkEndpoint ($id: String!) {
-	privateNetworkEndpointDelete(id: $id)
-}
-`,
-		Variables: &__deletePrivateNetworkEndpointInput{
-			Id: id,
-		},
-	}
-	var err error
-
-	var data deletePrivateNetworkEndpointResponse
-	resp := &graphql.Response{Data: &data}
-
-	err = client.MakeRequest(
-		ctx,
-		req,
-		resp,
-	)
-
-	return &data, err
-}
-
-func deletePrivateNetworksForEnvironment(
-	ctx context.Context,
-	client graphql.Client,
-	environmentId string,
-) (*deletePrivateNetworksForEnvironmentResponse, error) {
-	req := &graphql.Request{
-		OpName: "deletePrivateNetworksForEnvironment",
-		Query: `
-mutation deletePrivateNetworksForEnvironment ($environmentId: String!) {
-	privateNetworksForEnvironmentDelete(environmentId: $environmentId)
-}
-`,
-		Variables: &__deletePrivateNetworksForEnvironmentInput{
-			EnvironmentId: environmentId,
-		},
-	}
-	var err error
-
-	var data deletePrivateNetworksForEnvironmentResponse
 	resp := &graphql.Response{Data: &data}
 
 	err = client.MakeRequest(
@@ -9252,6 +8959,43 @@ fragment Service on Service {
 	var err error
 
 	var data getServiceResponse
+	resp := &graphql.Response{Data: &data}
+
+	err = client.MakeRequest(
+		ctx,
+		req,
+		resp,
+	)
+
+	return &data, err
+}
+
+func getServiceEdgeRules(
+	ctx context.Context,
+	client graphql.Client,
+	serviceId string,
+	environmentId string,
+) (*getServiceEdgeRulesResponse, error) {
+	req := &graphql.Request{
+		OpName: "getServiceEdgeRules",
+		Query: `
+query getServiceEdgeRules ($serviceId: String!, $environmentId: String!) {
+	serviceInstance(serviceId: $serviceId, environmentId: $environmentId) {
+		edgeConfig {
+			id
+			edgeRules
+		}
+	}
+}
+`,
+		Variables: &__getServiceEdgeRulesInput{
+			ServiceId:     serviceId,
+			EnvironmentId: environmentId,
+		},
+	}
+	var err error
+
+	var data getServiceEdgeRulesResponse
 	resp := &graphql.Response{Data: &data}
 
 	err = client.MakeRequest(
@@ -10347,6 +10091,41 @@ mutation updateServiceDomain ($input: ServiceDomainUpdateInput!) {
 	return &data, err
 }
 
+// edgeRules is sent even when nil: JSON null clears the ruleset.
+func updateServiceEdgeRules(
+	ctx context.Context,
+	client graphql.Client,
+	input UpdateServiceEdgeRulesInput,
+) (*updateServiceEdgeRulesResponse, error) {
+	req := &graphql.Request{
+		OpName: "updateServiceEdgeRules",
+		Query: `
+mutation updateServiceEdgeRules ($input: UpdateServiceEdgeRulesInput!) {
+	updateServiceEdgeRules(input: $input) {
+		id
+		edgeRules
+	}
+}
+`,
+		Variables: &__updateServiceEdgeRulesInput{
+			Input: input,
+		},
+	}
+	var err error
+
+	var data updateServiceEdgeRulesResponse
+	resp := &graphql.Response{Data: &data}
+
+	err = client.MakeRequest(
+		ctx,
+		req,
+		resp,
+	)
+
+	return &data, err
+}
+
+// Optional fields Railway added after July 2026; omitted unless set.
 func updateServiceInstanceInEnvironment(
 	ctx context.Context,
 	client graphql.Client,

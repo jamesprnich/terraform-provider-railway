@@ -2,23 +2,29 @@ package provider
 
 import (
 	"fmt"
+	"regexp"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
+// Railway gives every environment one private network, named "railway", and
+// no longer lets the API create or delete one. The resource adopts it.
+const testAccRailwayNetworkName = "railway"
+
 func TestAccPrivateNetworkResourceDefault(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
-		CheckDestroy:             testAccCheckPrivateNetworkDestroy,
+		// Destroy only forgets the network, so it must still be on Railway.
+		CheckDestroy: testAccCheckPrivateNetworkStillExists,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccPrivateNetworkResourceConfig("acc-test-network"),
+				Config: testAccPrivateNetworkResourceConfig(testAccRailwayNetworkName),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet("railway_private_network.test", "id"),
-					resource.TestCheckResourceAttr("railway_private_network.test", "name", "acc-test-network"),
+					resource.TestCheckResourceAttr("railway_private_network.test", "name", testAccRailwayNetworkName),
 					resource.TestCheckResourceAttr("railway_private_network.test", "environment_id", testAccEnvironmentId),
 					resource.TestCheckResourceAttr("railway_private_network.test", "project_id", testAccProjectId),
 					resource.TestCheckResourceAttrSet("railway_private_network.test", "dns_name"),
@@ -42,19 +48,14 @@ func TestAccPrivateNetworkResourceDefault(t *testing.T) {
 	})
 }
 
-func TestAccPrivateNetworkResource_disappears(t *testing.T) {
+func TestAccPrivateNetworkResource_unknownNameFails(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
-		CheckDestroy:             testAccCheckPrivateNetworkDestroy,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccPrivateNetworkResourceConfig("acc-disappears-network"),
-				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttrSet("railway_private_network.test", "id"),
-					testAccCheckPrivateNetworkDisappears("railway_private_network.test"),
-				),
-				ExpectNonEmptyPlan: true,
+				Config:      testAccPrivateNetworkResourceConfig("acc-no-such-network"),
+				ExpectError: regexp.MustCompile(`no\s+private\s+network\s+named\s+"acc-no-such-network"`),
 			},
 		},
 	})
@@ -72,9 +73,7 @@ resource "railway_private_network" "test" {
 
 func TestPrivateNetworkResource_basic(t *testing.T) {
 	fixtures := mockFixtures{
-		"createOrGetPrivateNetwork":           `{"data":{"privateNetworkCreateOrGet":{"publicId":"pn-abc","projectId":"00000000-0000-0000-0000-000000000001","environmentId":"00000000-0000-0000-0000-000000000002","name":"test-network","dnsName":"test-network.internal","networkId":42,"tags":[]}}}`,
-		"getPrivateNetworks":                  `{"data":{"privateNetworks":[{"publicId":"pn-abc","projectId":"00000000-0000-0000-0000-000000000001","environmentId":"00000000-0000-0000-0000-000000000002","name":"test-network","dnsName":"test-network.internal","networkId":42,"tags":[]}]}}`,
-		"deletePrivateNetworksForEnvironment": `{"data":{"privateNetworksForEnvironmentDelete":true}}`,
+		"getPrivateNetworks": `{"data":{"privateNetworks":[{"publicId":"pn-abc","projectId":"00000000-0000-0000-0000-000000000001","environmentId":"00000000-0000-0000-0000-000000000002","name":"test-network","dnsName":"test-network.internal","networkId":42,"tags":[]}]}}`,
 	}
 
 	server := newMockGraphQLServer(t, fixtures)
@@ -104,9 +103,7 @@ resource "railway_private_network" "test" {
 
 func TestPrivateNetworkResource_withTags(t *testing.T) {
 	fixtures := mockFixtures{
-		"createOrGetPrivateNetwork":           `{"data":{"privateNetworkCreateOrGet":{"publicId":"pn-abc","projectId":"00000000-0000-0000-0000-000000000001","environmentId":"00000000-0000-0000-0000-000000000002","name":"test-network","dnsName":"test-network.internal","networkId":42,"tags":["tag1","tag2"]}}}`,
-		"getPrivateNetworks":                  `{"data":{"privateNetworks":[{"publicId":"pn-abc","projectId":"00000000-0000-0000-0000-000000000001","environmentId":"00000000-0000-0000-0000-000000000002","name":"test-network","dnsName":"test-network.internal","networkId":42,"tags":["tag1","tag2"]}]}}`,
-		"deletePrivateNetworksForEnvironment": `{"data":{"privateNetworksForEnvironmentDelete":true}}`,
+		"getPrivateNetworks": `{"data":{"privateNetworks":[{"publicId":"pn-abc","projectId":"00000000-0000-0000-0000-000000000001","environmentId":"00000000-0000-0000-0000-000000000002","name":"test-network","dnsName":"test-network.internal","networkId":42,"tags":["tag1","tag2"]}]}}`,
 	}
 
 	server := newMockGraphQLServer(t, fixtures)
@@ -121,7 +118,6 @@ resource "railway_private_network" "test" {
   project_id     = "00000000-0000-0000-0000-000000000001"
   environment_id = "00000000-0000-0000-0000-000000000002"
   name           = "test-network"
-  tags           = ["tag1", "tag2"]
 }
 `,
 				Check: resource.ComposeAggregateTestCheckFunc(
@@ -140,9 +136,7 @@ resource "railway_private_network" "test" {
 
 func TestPrivateNetworkResource_disappears(t *testing.T) {
 	srv, disappear := newDisappearsMockServer(t, mockFixtures{
-		"createOrGetPrivateNetwork":           `{"data":{"privateNetworkCreateOrGet":{"publicId":"pn-dis","projectId":"00000000-0000-0000-0000-000000000001","environmentId":"00000000-0000-0000-0000-000000000002","name":"test-network","dnsName":"test-network.internal","networkId":42,"tags":[]}}}`,
-		"getPrivateNetworks":                  `{"data":{"privateNetworks":[{"publicId":"pn-dis","projectId":"00000000-0000-0000-0000-000000000001","environmentId":"00000000-0000-0000-0000-000000000002","name":"test-network","dnsName":"test-network.internal","networkId":42,"tags":[]}]}}`,
-		"deletePrivateNetworksForEnvironment": `{"data":{"privateNetworksForEnvironmentDelete":true}}`,
+		"getPrivateNetworks": `{"data":{"privateNetworks":[{"publicId":"pn-dis","projectId":"00000000-0000-0000-0000-000000000001","environmentId":"00000000-0000-0000-0000-000000000002","name":"test-network","dnsName":"test-network.internal","networkId":42,"tags":[]}]}}`,
 	}, "getPrivateNetworks")
 	defer srv.Close()
 
@@ -172,9 +166,7 @@ resource "railway_private_network" "test" {
 
 func TestPrivateNetworkResource_import(t *testing.T) {
 	fixtures := mockFixtures{
-		"createOrGetPrivateNetwork":           `{"data":{"privateNetworkCreateOrGet":{"publicId":"pn-abc","projectId":"00000000-0000-0000-0000-000000000001","environmentId":"00000000-0000-0000-0000-000000000002","name":"test-network","dnsName":"test-network.internal","networkId":42,"tags":[]}}}`,
-		"getPrivateNetworks":                  `{"data":{"privateNetworks":[{"publicId":"pn-abc","projectId":"00000000-0000-0000-0000-000000000001","environmentId":"00000000-0000-0000-0000-000000000002","name":"test-network","dnsName":"test-network.internal","networkId":42,"tags":[]}]}}`,
-		"deletePrivateNetworksForEnvironment": `{"data":{"privateNetworksForEnvironmentDelete":true}}`,
+		"getPrivateNetworks": `{"data":{"privateNetworks":[{"publicId":"pn-abc","projectId":"00000000-0000-0000-0000-000000000001","environmentId":"00000000-0000-0000-0000-000000000002","name":"test-network","dnsName":"test-network.internal","networkId":42,"tags":[]}]}}`,
 	}
 
 	server := newMockGraphQLServer(t, fixtures)
@@ -197,6 +189,29 @@ resource "railway_private_network" "test" {
 				ImportState:       true,
 				ImportStateId:     "00000000-0000-0000-0000-000000000002:pn-abc",
 				ImportStateVerify: true,
+			},
+		},
+	})
+}
+
+func TestPrivateNetworkResource_unknownNameFails(t *testing.T) {
+	server := newMockGraphQLServer(t, mockFixtures{
+		"getPrivateNetworks": `{"data":{"privateNetworks":[{"publicId":"pn-abc","projectId":"00000000-0000-0000-0000-000000000001","environmentId":"00000000-0000-0000-0000-000000000002","name":"railway","dnsName":"railway","networkId":42,"tags":[]}]}}`,
+	})
+	defer server.Close()
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testUnitProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: testUnitProviderConfig(server.URL) + `
+resource "railway_private_network" "test" {
+  project_id     = "00000000-0000-0000-0000-000000000001"
+  environment_id = "00000000-0000-0000-0000-000000000002"
+  name           = "missing"
+}
+`,
+				ExpectError: regexp.MustCompile(`(?s)no\s+private\s+network\s+named\s+"missing".*it\s+has:\s+railway`),
 			},
 		},
 	})
