@@ -31,7 +31,7 @@ resource "railway_edge_rules" "web" {
 
   rules = [{
     description = "Origin lock"
-    priority    = 10
+    priority    = 1
     match       = "none"
     conditions = [{
       attribute       = "header"
@@ -47,7 +47,9 @@ resource "railway_edge_rules" "web" {
 Points to note:
 
 - **Use `match = "none"` with `eq`.** The rule blocks a request when its header does not equal the secret, including when the header is missing. A `neq` condition never matches a request that lacks the header, so it would let those requests through.
-- **Use `sensitive_value`, not `value`.** OpenTofu then hides the secret in plans and output. Railway still stores it, so anyone who can read the service's settings on Railway can see it.
+- **Keep the lock first.** Railway runs rules from the lowest `priority` value up, and an `allow` rule stops evaluation. Any `allow` rule with a lower priority value than the lock lets the requests it matches skip the lock. Behind a CDN, `client_ip` is the CDN's address, not the visitor's, so do not use it to exempt anyone from the lock.
+- **Use `sensitive_value`, not `value`.** OpenTofu then hides the secret in plans and output. It is still stored in plain text in OpenTofu's state, so keep state in an encrypted, access-controlled backend (or use OpenTofu state encryption). Railway also stores it, so anyone who can read the service's settings on Railway can see it.
+- **Rules made in Railway's dashboard.** Creating `railway_edge_rules` on a service that already has rules is refused: import them first (`tofu import railway_edge_rules.web <service-id>:<environment-id>`) so the plan shows what changes. A rule edited on Railway in a way this resource cannot represent is reported as a warning and replaced with your configured rules on the next apply.
 - **Declare the domain first.** Railway refuses Edge Rules on a service that has no domain routed through its edge. `depends_on` makes OpenTofu create the domain before the rules, and remove the rules before the domain.
 - **One `railway_edge_rules` per service and environment.** Railway replaces the whole ruleset on every change, so two resources would overwrite each other.
 - **Plan limit.** Railway's plan for the workspace limits the number of rules per service. On the workspace tested (December 2026) the limit was 5; Railway refused a sixth with "6 rules, plan allows 5".

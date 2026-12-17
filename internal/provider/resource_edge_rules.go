@@ -96,6 +96,8 @@ func (r *EdgeRulesResource) Schema(ctx context.Context, req resource.SchemaReque
 		"Each rule matches requests by client IP, host, path or request header, and blocks, allows, challenges, redirects or overrides caching for them. " +
 		"Railway keeps one ruleset per service per environment and replaces it whole on every change, so declare at most one `railway_edge_rules` per service and environment. " +
 		"Railway only accepts Edge Rules on a service with a domain routed through its edge (a `railway_service_domain` or `railway_custom_domain`). " +
+		"Rules are evaluated from the lowest `priority` value up, and an `allow` rule skips every later rule, so put a blocking rule such as an origin lock before any `allow` rule. " +
+		"Creating this resource on a service that already has rules is refused: import them first. " +
 		"See https://docs.railway.com/networking/edge-rules."
 	str := func(d string) (string, string) { return d, d }
 	attrDesc, attrMd := str("Request attribute to compare: `client_ip` (IPv4 address or CIDR range), `host` (lowercase hostname without port), `path` (normalized path without the query string, case-sensitive) or `header` (needs `header_name`).")
@@ -194,7 +196,7 @@ func (r *EdgeRulesResource) Schema(ctx context.Context, req resource.SchemaReque
 										Validators:          []validator.String{stringvalidator.LengthBetween(1, 256)},
 									},
 									"sensitive_value": schema.StringAttribute{
-										MarkdownDescription: "Like `value`, but hidden in plans and output: use it for a shared secret such as an origin-lock header. Railway still stores it, and anyone who can read the service's settings can see it. On import, header comparisons are imported into `sensitive_value`.",
+										MarkdownDescription: "Like `value`, but hidden in plans and output: use it for a shared secret such as an origin-lock header. It is still stored in plain text in OpenTofu's state, so keep state encrypted and access-controlled. Railway also stores it, and anyone who can read the service's settings can see it. On import, header comparisons are imported into `sensitive_value`.",
 										Description:         "Like value, but hidden in plans and output: use it for a shared secret.",
 										Optional:            true,
 										Sensitive:           true,
@@ -426,6 +428,27 @@ func (r *EdgeRulesResource) Create(ctx context.Context, req resource.CreateReque
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	// Railway replaces the whole ruleset on write, so creating over rules
+	// that already exist would delete them without the plan showing it.
+	existing, err := getServiceEdgeRules(ctx, *r.client, plan.ServiceId.ValueString(), plan.EnvironmentId.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Client Error", fmt.Sprintf("Unable to read the existing edge rules (service_id=%s, environment_id=%s), got error: %s",
+			plan.ServiceId.ValueString(), plan.EnvironmentId.ValueString(), err))
+		return
+	}
+	if cfg := existing.ServiceInstance.EdgeConfig; cfg != nil {
+		stored, decErr := decodeEdgeRuleset(cfg.EdgeRules)
+		if decErr != nil {
+			resp.Diagnostics.AddError("Unexpected API response", fmt.Sprintf("Unable to read the existing edge rules: %s", decErr))
+			return
+		}
+		if len(stored) > 0 {
+			resp.Diagnostics.AddError("Edge rules already exist",
+				fmt.Sprintf("Service %s already has %d edge rule(s) in environment %s, set outside this resource. Creating would replace them without showing what is removed. Import them first (tofu import <address> %s:%s), then apply to see the change.",
+					plan.ServiceId.ValueString(), len(stored), plan.EnvironmentId.ValueString(), plan.ServiceId.ValueString(), plan.EnvironmentId.ValueString()))
+			return
+		}
+	}
 	r.write(ctx, &plan, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
@@ -474,7 +497,7 @@ func (r *EdgeRulesResource) write(ctx context.Context, plan *EdgeRulesResourceMo
 			hint = " Railway only accepts Edge Rules on a service with a domain: create its railway_service_domain or railway_custom_domain first (reference it, or use depends_on)."
 		}
 		diags.AddError("Client Error", fmt.Sprintf("Unable to write edge rules (service_id=%s, environment_id=%s), got error: %s.%s",
-			plan.ServiceId.ValueString(), plan.EnvironmentId.ValueString(), err, hint))
+			plan.ServiceId.ValueString(), plan.EnvironmentId.ValueString(), redactEdgeSecrets(err.Error(), plan.Rules), hint))
 		return
 	}
 	stored, err := decodeEdgeRuleset(response.UpdateServiceEdgeRules.EdgeRules)
@@ -602,7 +625,7 @@ func (r *EdgeRulesResource) Read(ctx context.Context, req resource.ReadRequest, 
 	for _, rule := range state.Rules {
 		if rule.Match.ValueString() == edgeUnsupported || rule.Action.ValueString() == edgeUnsupported {
 			resp.Diagnostics.AddWarning("Edge rule changed outside OpenTofu",
-				fmt.Sprintf("Rule %s on service %s uses a nested condition group or action this resource cannot represent. The next apply replaces it with the configured rules.",
+				fmt.Sprintf("Rule %s on service %s uses settings this resource cannot represent exactly (a nested condition group, an action, or fields it does not manage), so it may not do what its attributes show. The next apply replaces it with the configured rules.",
 					rule.Id.ValueString(), state.ServiceId.ValueString()))
 		}
 	}
@@ -624,8 +647,12 @@ func (r *EdgeRulesResource) Delete(ctx context.Context, req resource.DeleteReque
 	noDomain := err != nil && strings.Contains(err.Error(), "no domains routed through the edge")
 	if err != nil && !isNotFoundOrGone(err) && !noDomain {
 		resp.Diagnostics.AddError("Client Error", fmt.Sprintf("Unable to clear edge rules (service_id=%s, environment_id=%s), got error: %s",
-			state.ServiceId.ValueString(), state.EnvironmentId.ValueString(), err))
+			state.ServiceId.ValueString(), state.EnvironmentId.ValueString(), redactEdgeSecrets(err.Error(), state.Rules)))
 		return
+	}
+	railwayAnswer := ""
+	if err != nil {
+		railwayAnswer = redactEdgeSecrets(err.Error(), state.Rules)
 	}
 	if err != nil {
 		// Railway answers "Not Authorized" both for a service that is gone and
@@ -639,14 +666,14 @@ func (r *EdgeRulesResource) Delete(ctx context.Context, req resource.DeleteReque
 		case readErr != nil:
 			resp.Diagnostics.AddError("Unable to confirm edge rules were cleared",
 				fmt.Sprintf("Clearing the edge rules of service %s answered %q, and reading them back failed: %s. Check the service in Railway's dashboard.",
-					state.ServiceId.ValueString(), err, readErr))
+					state.ServiceId.ValueString(), railwayAnswer, readErr))
 			return
 		case got.ServiceInstance.EdgeConfig != nil:
 			stored, decErr := decodeEdgeRuleset(got.ServiceInstance.EdgeConfig.EdgeRules)
 			if decErr != nil {
 				resp.Diagnostics.AddError("Unable to confirm edge rules were cleared",
 					fmt.Sprintf("Clearing the edge rules of service %s answered %q, and the rules read back could not be decoded: %s.",
-						state.ServiceId.ValueString(), err, decErr))
+						state.ServiceId.ValueString(), railwayAnswer, decErr))
 				return
 			}
 			remaining = len(stored)
@@ -659,11 +686,70 @@ func (r *EdgeRulesResource) Delete(ctx context.Context, req resource.DeleteReque
 		case remaining > 0:
 			resp.Diagnostics.AddError("Unable to clear edge rules",
 				fmt.Sprintf("Railway answered %q and service %s still has %d edge rule(s). Check that the token may change this service in environment %s.",
-					err, state.ServiceId.ValueString(), remaining, state.EnvironmentId.ValueString()))
+					railwayAnswer, state.ServiceId.ValueString(), remaining, state.EnvironmentId.ValueString()))
 			return
 		}
 	}
 	tflog.Info(ctx, "cleared edge rules", map[string]interface{}{"service_id": state.ServiceId.ValueString(), "environment_id": state.EnvironmentId.ValueString()})
+}
+
+// matchPriorEdgeRule finds the prior rule a stored rule corresponds to: by
+// id, else by priority (unique within a ruleset).
+func matchPriorEdgeRule(r edgeRule, prior []EdgeRuleModel) *EdgeRuleModel {
+	for i := range prior {
+		if r.ID != "" && known(prior[i].Id) && prior[i].Id.ValueString() == r.ID {
+			return &prior[i]
+		}
+	}
+	for i := range prior {
+		if known(prior[i].Priority) && prior[i].Priority.ValueInt64() == r.Priority {
+			return &prior[i]
+		}
+	}
+	return nil
+}
+
+// matchPriorEdgeCondition finds the condition of the prior rule with the same
+// attribute, header name (case-insensitive) and operator. With more than one
+// candidate it returns nil, so the caller falls back to the fail-closed default.
+func matchPriorEdgeCondition(c edgeCondition, rule *EdgeRuleModel) *EdgeConditionModel {
+	if rule == nil {
+		return nil
+	}
+	var found *EdgeConditionModel
+	for i := range rule.Conditions {
+		p := &rule.Conditions[i]
+		if p.Attribute.ValueString() != c.Attribute || p.Operator.ValueString() != c.Operator {
+			continue
+		}
+		name := ""
+		if c.HeaderName != nil {
+			name = *c.HeaderName
+		}
+		if !strings.EqualFold(p.HeaderName.ValueString(), name) {
+			continue
+		}
+		if found != nil {
+			return nil
+		}
+		found = p
+	}
+	return found
+}
+
+// redactEdgeSecrets removes every sensitive_value in rules from text taken
+// from Railway (an error message), in case Railway echoes a value back.
+func redactEdgeSecrets(text string, ruleSets ...[]EdgeRuleModel) string {
+	for _, rules := range ruleSets {
+		for _, r := range rules {
+			for _, c := range r.Conditions {
+				if known(c.SensitiveValue) && c.SensitiveValue.ValueString() != "" {
+					text = strings.ReplaceAll(text, c.SensitiveValue.ValueString(), "(sensitive value)")
+				}
+			}
+		}
+	}
+	return text
 }
 
 func (r *EdgeRulesResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
@@ -741,12 +827,25 @@ func edgeRuleFromModel(m EdgeRuleModel) edgeRule {
 }
 
 // edgeRuleModels converts what Railway stored back to the resource model.
-// prior (the state before this read) decides whether a scalar comparison
-// value belongs in value or sensitive_value; with no prior (import), header
-// comparisons go to sensitive_value, since that is where secrets live.
+// It decides whether each scalar comparison value belongs in value or
+// sensitive_value, and fails closed: a value equal to any secret in prior
+// (the state before this read) is sensitive; otherwise the matching prior
+// condition decides (rule by id, then priority; condition by attribute,
+// header name and operator); a header comparison with no match is
+// sensitive. List positions are never used, so rules or conditions
+// added, removed or reordered on Railway cannot move a secret into value.
 func edgeRuleModels(rules []edgeRule, prior []EdgeRuleModel) []EdgeRuleModel {
+	secrets := map[string]bool{}
+	for _, p := range prior {
+		for _, c := range p.Conditions {
+			if known(c.SensitiveValue) {
+				secrets[c.SensitiveValue.ValueString()] = true
+			}
+		}
+	}
 	out := make([]EdgeRuleModel, 0, len(rules))
-	for i, r := range rules {
+	for _, r := range rules {
+		priorRule := matchPriorEdgeRule(r, prior)
 		m := EdgeRuleModel{
 			Id:          types.StringValue(r.ID),
 			Description: types.StringPointerValue(r.Description),
@@ -755,7 +854,7 @@ func edgeRuleModels(rules []edgeRule, prior []EdgeRuleModel) []EdgeRuleModel {
 			Match:       types.StringValue(r.Match),
 			Action:      types.StringValue(r.Action),
 		}
-		for j, c := range r.Conditions {
+		for _, c := range r.Conditions {
 			cm := EdgeConditionModel{
 				Attribute:      types.StringValue(c.Attribute),
 				HeaderName:     types.StringPointerValue(c.HeaderName),
@@ -766,9 +865,11 @@ func edgeRuleModels(rules []edgeRule, prior []EdgeRuleModel) []EdgeRuleModel {
 			}
 			if c.Value != nil {
 				sensitive := c.Attribute == "header"
-				if i < len(prior) && j < len(prior[i].Conditions) {
-					p := prior[i].Conditions[j]
+				if p := matchPriorEdgeCondition(c, priorRule); p != nil {
 					sensitive = !p.SensitiveValue.IsNull()
+				}
+				if secrets[*c.Value] {
+					sensitive = true
 				}
 				if sensitive {
 					cm.SensitiveValue = types.StringValue(*c.Value)

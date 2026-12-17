@@ -1,7 +1,9 @@
 package provider
 
 import (
+	"encoding/json"
 	"fmt"
+	"reflect"
 	"sort"
 )
 
@@ -206,6 +208,14 @@ func decodeEdgeRuleset(raw map[string]interface{}) ([]edgeRule, error) {
 		}
 		return nil, fmt.Errorf("edge ruleset has a rules field of type %T, expected a list", raw["rules"])
 	}
+	// Anything beside the rules and the version this resource writes is a
+	// ruleset-wide setting it does not model: treat every rule as unsupported.
+	topLevelKnown := edgeJSONEqual(raw["version"], edgeRulesetVersion)
+	for k := range raw {
+		if k != "rules" && k != "version" {
+			topLevelKnown = false
+		}
+	}
 	rules := make([]edgeRule, 0, len(list))
 	for i, item := range list {
 		m, ok := item.(map[string]interface{})
@@ -227,6 +237,13 @@ func decodeEdgeRuleset(raw map[string]interface{}) ([]edgeRule, error) {
 		rule.Match, rule.Conditions = decodeEdgeMatch(ifClause)
 		then, _ := m["then"].(map[string]interface{})
 		decodeEdgeAction(then, &rule)
+		// A rule that does not encode back to exactly what Railway holds
+		// carries something this resource does not model (an unknown
+		// field, or a shape it reads loosely). Mark it unsupported so the
+		// plan shows a change instead of hiding a weaker stored rule.
+		if !topLevelKnown || !edgeJSONEqual(encodeEdgeRuleset([]edgeRule{rule})["rules"].([]interface{})[0], edgeCanonicalRule(m)) {
+			rule.Match = edgeUnsupported
+		}
 		rules = append(rules, rule)
 	}
 	return rules, nil
@@ -363,4 +380,48 @@ func jsonBoolPtr(v interface{}) *bool {
 		return &b
 	}
 	return nil
+}
+
+// edgeJSONEqual compares two JSON-shaped values after a JSON round trip, so
+// int64 and float64 numbers compare equal.
+func edgeJSONEqual(a, b interface{}) bool {
+	norm := func(v interface{}) (interface{}, bool) {
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return nil, false
+		}
+		var out interface{}
+		if err := json.Unmarshal(raw, &out); err != nil {
+			return nil, false
+		}
+		return out, true
+	}
+	na, okA := norm(a)
+	nb, okB := norm(b)
+	return okA && okB && reflect.DeepEqual(na, nb)
+}
+
+// edgeCanonicalRule rewrites the equivalent spellings the dashboard uses into
+// the form encodeEdgeRuleset writes, so only real differences remain: a
+// missing enabled means true; "not" around one clause is "not" around an
+// "or" of it; "and" of one clause is the bare clause.
+func edgeCanonicalRule(m map[string]interface{}) map[string]interface{} {
+	out := make(map[string]interface{}, len(m)+1)
+	for k, v := range m {
+		out[k] = v
+	}
+	if _, ok := out["enabled"]; !ok {
+		out["enabled"] = true
+	}
+	if ifc, ok := out["if"].(map[string]interface{}); ok && len(ifc) == 1 {
+		if inner, ok := ifc["not"].(map[string]interface{}); ok {
+			if _, isClause := inner["attr"]; isClause {
+				out["if"] = map[string]interface{}{"not": map[string]interface{}{"or": []interface{}{inner}}}
+			}
+		}
+		if list, ok := ifc["and"].([]interface{}); ok && len(list) == 1 {
+			out["if"] = list[0]
+		}
+	}
+	return out
 }

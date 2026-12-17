@@ -19,17 +19,10 @@ resource "railway_edge_rules" "web" {
 
   rules = [
     {
-      description = "Office may reach /admin"
-      priority    = 5
-      conditions = [
-        { attribute = "path", operator = "matches", value = "/admin*" },
-        { attribute = "client_ip", operator = "in", values = ["203.0.113.0/24"] },
-      ]
-      action = "allow"
-    },
-    {
       description = "Origin lock"
-      priority    = 10
+      # Lowest priority value runs first. Keep the lock first: an "allow"
+      # rule that runs before it lets matching requests skip it.
+      priority = 1
       # "none": block when the condition does NOT match, including when the
       # header is missing. A "neq" condition never matches a missing header.
       match = "none"
@@ -41,6 +34,12 @@ resource "railway_edge_rules" "web" {
       }]
       action = "block"
       block  = { status = 403 }
+    },
+    {
+      description = "No internal paths from the internet"
+      priority    = 10
+      conditions  = [{ attribute = "path", operator = "matches", value = "/internal*" }]
+      action      = "block"
     },
   ]
 }

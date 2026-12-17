@@ -3,12 +3,12 @@
 page_title: "railway_edge_rules Resource - railway"
 subcategory: ""
 description: |-
-  Railway Edge Rules for one service in one environment: an ordered list of rules Railway's edge evaluates before a request reaches the service. Each rule matches requests by client IP, host, path or request header, and blocks, allows, challenges, redirects or overrides caching for them. Railway keeps one ruleset per service per environment and replaces it whole on every change, so declare at most one railway_edge_rules per service and environment. Railway only accepts Edge Rules on a service with a domain routed through its edge (a railway_service_domain or railway_custom_domain). See https://docs.railway.com/networking/edge-rules.
+  Railway Edge Rules for one service in one environment: an ordered list of rules Railway's edge evaluates before a request reaches the service. Each rule matches requests by client IP, host, path or request header, and blocks, allows, challenges, redirects or overrides caching for them. Railway keeps one ruleset per service per environment and replaces it whole on every change, so declare at most one railway_edge_rules per service and environment. Railway only accepts Edge Rules on a service with a domain routed through its edge (a railway_service_domain or railway_custom_domain). Rules are evaluated from the lowest priority value up, and an allow rule skips every later rule, so put a blocking rule such as an origin lock before any allow rule. Creating this resource on a service that already has rules is refused: import them first. See https://docs.railway.com/networking/edge-rules.
 ---
 
 # railway_edge_rules (Resource)
 
-Railway Edge Rules for one service in one environment: an ordered list of rules Railway's edge evaluates before a request reaches the service. Each rule matches requests by client IP, host, path or request header, and blocks, allows, challenges, redirects or overrides caching for them. Railway keeps one ruleset per service per environment and replaces it whole on every change, so declare at most one `railway_edge_rules` per service and environment. Railway only accepts Edge Rules on a service with a domain routed through its edge (a `railway_service_domain` or `railway_custom_domain`). See https://docs.railway.com/networking/edge-rules.
+Railway Edge Rules for one service in one environment: an ordered list of rules Railway's edge evaluates before a request reaches the service. Each rule matches requests by client IP, host, path or request header, and blocks, allows, challenges, redirects or overrides caching for them. Railway keeps one ruleset per service per environment and replaces it whole on every change, so declare at most one `railway_edge_rules` per service and environment. Railway only accepts Edge Rules on a service with a domain routed through its edge (a `railway_service_domain` or `railway_custom_domain`). Rules are evaluated from the lowest `priority` value up, and an `allow` rule skips every later rule, so put a blocking rule such as an origin lock before any `allow` rule. Creating this resource on a service that already has rules is refused: import them first. See https://docs.railway.com/networking/edge-rules.
 
 ## Example Usage
 
@@ -34,17 +34,10 @@ resource "railway_edge_rules" "web" {
 
   rules = [
     {
-      description = "Office may reach /admin"
-      priority    = 5
-      conditions = [
-        { attribute = "path", operator = "matches", value = "/admin*" },
-        { attribute = "client_ip", operator = "in", values = ["203.0.113.0/24"] },
-      ]
-      action = "allow"
-    },
-    {
       description = "Origin lock"
-      priority    = 10
+      # Lowest priority value runs first. Keep the lock first: an "allow"
+      # rule that runs before it lets matching requests skip it.
+      priority = 1
       # "none": block when the condition does NOT match, including when the
       # header is missing. A "neq" condition never matches a missing header.
       match = "none"
@@ -56,6 +49,12 @@ resource "railway_edge_rules" "web" {
       }]
       action = "block"
       block  = { status = 403 }
+    },
+    {
+      description = "No internal paths from the internet"
+      priority    = 10
+      conditions  = [{ attribute = "path", operator = "matches", value = "/internal*" }]
+      action      = "block"
     },
   ]
 }
@@ -107,7 +106,7 @@ Required:
 Optional:
 
 - `header_name` (String) Header to compare, case-insensitive. Required when `attribute` is `header`, and only then.
-- `sensitive_value` (String, Sensitive) Like `value`, but hidden in plans and output: use it for a shared secret such as an origin-lock header. Railway still stores it, and anyone who can read the service's settings can see it. On import, header comparisons are imported into `sensitive_value`.
+- `sensitive_value` (String, Sensitive) Like `value`, but hidden in plans and output: use it for a shared secret such as an origin-lock header. It is still stored in plain text in OpenTofu's state, so keep state encrypted and access-controlled. Railway also stores it, and anyone who can read the service's settings can see it. On import, header comparisons are imported into `sensitive_value`.
 - `value` (String) Value to compare, for every operator except `in` and `not_in`. Header values are case-sensitive. Use `sensitive_value` instead for a secret.
 - `values` (List of String) Values to compare, for `in` and `not_in` only, up to 64.
 

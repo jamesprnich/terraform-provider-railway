@@ -19,6 +19,10 @@ Brings the provider up to date with Railway's API as of 16 Dec 2026 (the previou
   * `sensitive_value` keeps a shared secret, such as an origin-lock header, out of plans and output.
   * Create, read, update, delete and import (`service_id:environment_id`). Rule ids are kept per `priority`, so adding, removing or reordering rules does not disturb the others.
   * Destroy clears the ruleset and reads it back, and fails if Railway still has rules.
+  * Create is refused when the service already has rules (made in Railway's dashboard, say), because Railway replaces the whole ruleset: import them first so the plan shows what changes.
+  * A stored rule that carries anything this resource does not model is reported with a warning and planned for replacement, never shown as matching the configuration.
+  * A secret stays in `sensitive_value` on every refresh, whatever was added, removed or reordered on Railway, and is removed from any Railway error text the provider shows. It is still stored in plain text in OpenTofu's state.
+  * Railway evaluates rules from the lowest `priority` value up, and `allow` skips later rules: keep an origin lock before any `allow` rule.
   * Railway accepts Edge Rules only on a service with a domain routed through its edge. Railway's plan limits the rules per service: 5 on the workspace tested (Railway's message: "6 rules, plan allows 5"). Railway does not document this limit.
 * **New guide: Origin Lock** (`docs/guides/origin-lock.md`). Refuse requests that lack your CDN's secret header, and remove a service's `*.up.railway.app` domain while keeping its custom domain.
 
