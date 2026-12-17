@@ -126,7 +126,7 @@ func TestGeneratedInputs_optionalFieldsAreOmittable(t *testing.T) {
 				_, isSlice := field.Type.(*ast.ArrayType)
 				_, isMap := field.Type.(*ast.MapType)
 				hasOmitempty := len(parts) > 1 && parts[1] == "omitempty"
-				if !hasOmitempty || !(isPointer || isSlice || isMap) {
+				if !hasOmitempty || (!isPointer && !isSlice && !isMap) {
 					problems = append(problems, key)
 				}
 			}

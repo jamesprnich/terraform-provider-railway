@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -181,7 +182,7 @@ func (r *PrivateNetworkEndpointResource) Create(ctx context.Context, req resourc
 		}
 		if readErr != nil || readResp.PrivateNetworkEndpoint.PublicId == "" {
 			consecutiveSuccesses = 0
-			return retry.RetryableError(fmt.Errorf("Railway has not provisioned an endpoint for this service yet; it does so once the service has deployed"))
+			return retry.RetryableError(errors.New("no private network endpoint for this service yet: Railway creates it once the service has deployed"))
 		}
 		endpoint = readResp.PrivateNetworkEndpoint
 		consecutiveSuccesses++

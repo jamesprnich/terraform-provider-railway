@@ -38,7 +38,7 @@ func TestAllowScopedNonForkEnvironment(t *testing.T) {
 					row.id, row.name, project, src))
 			}
 			w.Header().Set("Content-Type", "application/json")
-			fmt.Fprintf(w, `{"data":{"environments":{"edges":[%s]}}}`, strings.Join(edges, ","))
+			_, _ = fmt.Fprintf(w, `{"data":{"environments":{"edges":[%s]}}}`, strings.Join(edges, ","))
 		}))
 		t.Cleanup(srv.Close)
 		return graphql.NewClient(srv.URL, srv.Client())
