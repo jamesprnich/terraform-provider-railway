@@ -69,3 +69,5 @@ What was tested on Railway (December 2026, `TestAccOriginLock_removeRailwayDomai
 - A custom domain's CNAME target (`dns_record_value`, for example `abcd1234.up.railway.app`) is its own hostname, separate from the service's Railway domain, so removing the Railway domain does not change the DNS record your CDN points at.
 
 Railway's edge only serves a custom domain after Railway has verified its DNS. Before that, it answers 404 over HTTPS for that hostname whether or not the Railway domain exists. So, before you remove the Railway domain, check that `railway_custom_domain.web.verified` is `true`.
+
+Not yet proven: that a *verified* custom domain keeps serving after the Railway domain is removed. The provider's tests cannot verify a domain, because that needs a DNS zone the test controls. It is being proven on a real QA deployment whose DNS is controlled. Until then, after removing the Railway domain, request your custom domain through your CDN and confirm it still answers.
