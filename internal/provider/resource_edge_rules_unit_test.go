@@ -29,6 +29,10 @@ type fakeEdgeAPI struct {
 	writes  int
 	nextID  int
 	failMsg string
+	// failReads makes getServiceEdgeRules fail with this message once a
+	// write has been refused, so the refresh before it still works.
+	failReads string
+	refused   bool
 }
 
 func (f *fakeEdgeAPI) server(t *testing.T) *httptest.Server {
@@ -51,6 +55,7 @@ func (f *fakeEdgeAPI) server(t *testing.T) *httptest.Server {
 		switch req.OperationName {
 		case "updateServiceEdgeRules":
 			if f.failMsg != "" {
+				f.refused = true
 				_, _ = fmt.Fprintf(w, `{"errors":[{"message":%q}],"data":null}`, f.failMsg)
 				return
 			}
@@ -69,6 +74,10 @@ func (f *fakeEdgeAPI) server(t *testing.T) *httptest.Server {
 				"updateServiceEdgeRules": map[string]interface{}{"id": "ec-1", "edgeRules": f.stored}}})
 			_, _ = w.Write(body)
 		case "getServiceEdgeRules":
+			if f.failReads != "" && f.refused {
+				_, _ = fmt.Fprintf(w, `{"errors":[{"message":%q}],"data":null}`, f.failReads)
+				return
+			}
 			body, _ := json.Marshal(map[string]interface{}{"data": map[string]interface{}{
 				"serviceInstance": map[string]interface{}{"edgeConfig": map[string]interface{}{"id": "ec-1", "edgeRules": f.stored}}}})
 			_, _ = w.Write(body)
@@ -563,6 +572,34 @@ func TestEdgeRulesResource_destroyRefusedIsNotSuccess(t *testing.T) {
 				return fmt.Errorf("fake API still has %d rules", len(rules))
 			}
 			return nil
+		},
+	})
+}
+
+// If Railway refuses the clear and the read-back fails too, destroy cannot
+// know the rules are gone, so it must not report success.
+func TestEdgeRulesResource_destroyUnconfirmedIsNotSuccess(t *testing.T) {
+	api := &fakeEdgeAPI{}
+	srv := api.server(t)
+	defer srv.Close()
+	setFail := func(write, read string) func() {
+		return func() {
+			api.mu.Lock()
+			api.failMsg, api.failReads, api.refused = write, read, false
+			api.mu.Unlock()
+		}
+	}
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: edgeOriginLockConfig(srv.URL, "s3cret-1")},
+			{
+				PreConfig:   setFail("Not Authorized", "Problem processing request"),
+				Config:      edgeOriginLockConfig(srv.URL, "s3cret-1"),
+				Destroy:     true,
+				ExpectError: regexp.MustCompile(`Unable to confirm edge rules were cleared`),
+			},
+			{PreConfig: setFail("", ""), Config: edgeOriginLockConfig(srv.URL, "s3cret-1")},
 		},
 	})
 }

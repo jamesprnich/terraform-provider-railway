@@ -86,6 +86,9 @@ func verifyScopedProject(ctx context.Context, client graphql.Client, projectId, 
 func runProjectScoped(m *testing.M) int {
 	ctx := context.Background()
 	client := testAccNewClient()
+	// Railway's clock and ours may differ a little; the margin is small so a
+	// run that started a while before this one keeps its services.
+	runStart := time.Now().Add(-30 * time.Second)
 
 	projectId := os.Getenv("RAILWAY_TEST_PROJECT_ID")
 	envId, err := verifyScopedProject(ctx, client, projectId, os.Getenv("RAILWAY_TEST_ENVIRONMENT_ID"))
@@ -130,7 +133,7 @@ func runProjectScoped(m *testing.M) int {
 		} else {
 			fmt.Fprintf(os.Stderr, "TestMain: deleted fixture service %s (%s)\n", serviceName, testAccServiceId)
 		}
-		sweepScopedProject(ctx, client, projectId, envId)
+		sweepScopedProject(ctx, client, projectId, envId, runStart)
 	}()
 
 	image := "nginx:1.27-alpine"
@@ -197,8 +200,9 @@ type scopedProjectContents struct {
 		Services struct {
 			Edges []struct {
 				Node struct {
-					Id   string `json:"id"`
-					Name string `json:"name"`
+					Id        string    `json:"id"`
+					Name      string    `json:"name"`
+					CreatedAt time.Time `json:"createdAt"`
 				} `json:"node"`
 			} `json:"edges"`
 		} `json:"services"`
@@ -216,16 +220,17 @@ type scopedProjectContents struct {
 // sweepScopedProject runs after every project-scoped run. Each test deletes
 // what it creates, but the provider's Delete methods treat some Railway
 // errors as "already gone", so a failed delete can pass unnoticed. The sweep
-// deletes any test-named service still in provider-tests, and names every
-// volume left there: a project token cannot delete volumes, so those need
-// an account token.
-func sweepScopedProject(ctx context.Context, client graphql.Client, projectId, envId string) {
+// deletes any test-named service this run created that is still in
+// provider-tests, and names every volume left there: a project token cannot
+// delete volumes, so those need an account token. A test-named service older
+// than this run may belong to a run still going, so it is only named.
+func sweepScopedProject(ctx context.Context, client graphql.Client, projectId, envId string, runStart time.Time) {
 	var contents scopedProjectContents
 	err := client.MakeRequest(ctx, &graphql.Request{
 		OpName: "testScopedProjectContents",
 		Query: `query testScopedProjectContents($id: String!) {
   project(id: $id) {
-    services { edges { node { id name } } }
+    services { edges { node { id name createdAt } } }
     volumes { edges { node { id name } } }
   }
 }`,
@@ -243,6 +248,11 @@ func sweepScopedProject(ctx context.Context, client graphql.Client, projectId, e
 		}
 		if !ours {
 			fmt.Fprintf(os.Stderr, "TestMain: WARNING: %s has a service the tests did not name, left alone: %s (%s)\n", testAccScopedProjectName, name, edge.Node.Id)
+			continue
+		}
+		if edge.Node.CreatedAt.Before(runStart) {
+			fmt.Fprintf(os.Stderr, "TestMain: WARNING: %s has a test service from before this run, left alone in case another run owns it: %s (%s, created %s)\n",
+				testAccScopedProjectName, name, edge.Node.Id, edge.Node.CreatedAt.Format(time.RFC3339))
 			continue
 		}
 		if _, err := deleteService(ctx, client, edge.Node.Id, &envId); err != nil {

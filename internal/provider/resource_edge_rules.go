@@ -632,10 +632,24 @@ func (r *EdgeRulesResource) Delete(ctx context.Context, req resource.DeleteReque
 		// for a token that may not change it, and refuses any change once the
 		// service has no domain. Only report success if no rule remains.
 		remaining := 0
-		if got, readErr := getServiceEdgeRules(ctx, *r.client, state.ServiceId.ValueString(), state.EnvironmentId.ValueString()); readErr == nil && got.ServiceInstance.EdgeConfig != nil {
-			if stored, decErr := decodeEdgeRuleset(got.ServiceInstance.EdgeConfig.EdgeRules); decErr == nil {
-				remaining = len(stored)
+		got, readErr := getServiceEdgeRules(ctx, *r.client, state.ServiceId.ValueString(), state.EnvironmentId.ValueString())
+		switch {
+		case readErr != nil && isNotFound(readErr):
+			// The service instance is gone, and its rules with it.
+		case readErr != nil:
+			resp.Diagnostics.AddError("Unable to confirm edge rules were cleared",
+				fmt.Sprintf("Clearing the edge rules of service %s answered %q, and reading them back failed: %s. Check the service in Railway's dashboard.",
+					state.ServiceId.ValueString(), err, readErr))
+			return
+		case got.ServiceInstance.EdgeConfig != nil:
+			stored, decErr := decodeEdgeRuleset(got.ServiceInstance.EdgeConfig.EdgeRules)
+			if decErr != nil {
+				resp.Diagnostics.AddError("Unable to confirm edge rules were cleared",
+					fmt.Sprintf("Clearing the edge rules of service %s answered %q, and the rules read back could not be decoded: %s.",
+						state.ServiceId.ValueString(), err, decErr))
+				return
 			}
+			remaining = len(stored)
 		}
 		switch {
 		case remaining > 0 && noDomain:
