@@ -96,7 +96,7 @@ func (f *fakeEdgeAPI) snapshot() map[string]interface{} {
 	return out
 }
 
-// The configuration Iora's origin lock uses: refuse any request whose
+// A typical origin-lock configuration: refuse any request whose
 // X-Origin-Lock header is not the shared secret.
 func edgeOriginLockConfig(serverURL, secret string) string {
 	return testUnitProviderConfig(serverURL) + fmt.Sprintf(`

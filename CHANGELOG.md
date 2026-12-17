@@ -42,7 +42,7 @@ Brings the provider up to date with Railway's API as of 16 Dec 2026 (the previou
   * Authentication: unchanged. The provider sends tokens the same way and Railway still accepts them. Railway tokens can now carry an expiry; the provider needs no change for that.
   * `*.up.railway.app` domains: removing a `railway_service_domain` deletes only that domain. A custom domain on the same service stays attached, keeps its own CNAME target, and keeps the service's Edge Rules in force. Railway only serves a custom domain once its DNS is verified, so check `verified` before removing the Railway domain. That a verified custom domain keeps serving afterwards is not yet proven by the provider's tests (see the Origin Lock guide).
 
-### Not changed in this release (each has its own follow-up card)
+### Not changed in this release (planned for a later release)
 
 * Railway's new service-instance settings are not exposed yet: `healthcheckType`, `healthcheckPort`, `healthcheckCommand`, `preDeployTimeoutSeconds`, `hideUnhealthyReplicas`, `tracingEnabled`, `autoInstrumentationEnabled`, and `Service.kind`, `CustomDomain.isRailwayDomain`, `EgressGateway.zone`.
 * 25 older optional input fields are still always sent (for example `ProjectUpdateInput.isPublic`); they are listed in `genqlient_optional_inputs_test.go` for an audit.

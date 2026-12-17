@@ -18,8 +18,8 @@ import (
 //
 // The original harness (TestMain in provider_test.go) creates a throwaway
 // project per run, which needs an account or workspace token. A Railway
-// PROJECT token cannot create projects, and the operator's rule for this
-// repo is that a project token's tests stay inside the one project it was
+// PROJECT token cannot create projects, and this repository's rule is that
+// a project token's tests stay inside the one project it was
 // issued for. So when RAILWAY_TEST_PROJECT_ID is set the harness:
 //
 //   - refuses to run unless the token's own project is that id AND the

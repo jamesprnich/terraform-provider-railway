@@ -11,7 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
-// TestAccOriginLock_removeRailwayDomain runs Iora's origin lock end to end on
+// TestAccOriginLock_removeRailwayDomain runs an origin lock end to end on
 // a service of its own: a Railway (*.up.railway.app) domain, a custom domain
 // and the origin-lock Edge Rule, then the Railway domain removed while the
 // custom domain and the rule stay. It proves, on Railway, that:

@@ -14,7 +14,7 @@ import (
 
 var regexpRuleID = regexp.MustCompile(`^rul_[a-z0-9]+$`)
 
-// TestAccEdgeRulesResource runs Iora's origin-lock rule against Railway: a
+// TestAccEdgeRulesResource runs an origin-lock rule against Railway: a
 // service of its own with a Railway domain (Railway only accepts Edge Rules
 // on a service with a domain), the rule created, read back, rotated in
 // place, imported, extended with more rules, and cleared on destroy. The
