@@ -3,23 +3,22 @@
 page_title: "railway_private_network Resource - railway"
 subcategory: ""
 description: |-
-  Railway private network. Creates a private network in a specific environment for internal service-to-service communication.
+  Railway private network. Railway provides one private network per environment (named railway); this resource adopts it by name so other resources can reference it. Destroying it only removes it from state.
 ---
 
 # railway_private_network (Resource)
 
-Railway private network. Creates a private network in a specific environment for internal service-to-service communication.
+Railway private network. Railway provides one private network per environment (named `railway`); this resource adopts it by name so other resources can reference it. Destroying it only removes it from state.
 
 ## Example Usage
 
 ```terraform
+# Railway provides one private network per environment, named "railway".
+# This adopts it; destroying the resource only removes it from state.
 resource "railway_private_network" "internal" {
   project_id     = railway_project.example.id
   environment_id = railway_project.example.default_environment.id
-  name           = "internal"
-
-  # Optional
-  # tags = ["backend"]
+  name           = "railway"
 }
 ```
 
@@ -34,13 +33,13 @@ resource "railway_private_network" "internal" {
 ### Optional
 
 - `project_id` (String) Identifier of the project the private network belongs to. Required for creation, populated automatically on import.
-- `tags` (List of String) Tags associated with the private network.
 
 ### Read-Only
 
 - `dns_name` (String) DNS name of the private network.
 - `id` (String) Identifier of the private network (publicId).
 - `network_id` (Number) Numeric network identifier.
+- `tags` (List of String) Tags Railway reports for the private network. Read-only since v0.12.0: Railway's API can no longer set them.
 
 ## Import
 

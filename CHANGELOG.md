@@ -1,3 +1,62 @@
+## 0.12.0
+
+Brings the provider up to date with Railway's API as of 16 Dec 2026 (the previous release, v0.11.5, was checked against July 2026), and adds Edge Rules.
+
+### BREAKING
+
+* **`railway_private_network` and `railway_private_network_endpoint` now adopt what Railway provisions.** Railway removed `privateNetworkCreateOrGet`, `privateNetworksForEnvironmentDelete`, `privateNetworkEndpointCreateOrGet` and `privateNetworkEndpointDelete` from its API. On v0.11.5 every create or destroy of these resources fails. Railway now provides one private network per environment, named `railway`, and creates a service's endpoint when the service first deploys.
+  * `railway_private_network` adopts the environment's network by `name`. Use `name = "railway"`.
+  * `railway_private_network_endpoint` adopts the service's endpoint, waiting for it to appear, and can still rename `dns_name`. Make it depend on the service's deploy (for example `depends_on = [railway_service_instance.api]`).
+  * Destroying either resource now only removes it from state. Railway removes the network with its environment and the endpoint with its service.
+  * `tags` on both resources is read-only: Railway's API can no longer set it. Remove `tags` from your configuration.
+  * `railway_private_network_endpoint.service_name` is deprecated and ignored. It is kept so existing configurations still plan.
+
+### Features
+
+* **New resource `railway_edge_rules`** for Railway Edge Rules (https://docs.railway.com/networking/edge-rules, added by Railway on 20 Aug 2026). It manages a service's whole ruleset in one environment, because Railway replaces the ruleset whole on every change.
+  * Conditions on `client_ip`, `host`, `path` and request `header`, combined with `match = all`, `any` or `none`.
+  * Actions `block` (optional status and body), `allow`, `challenge`, `redirect` and `cache_override`.
+  * `sensitive_value` keeps a shared secret, such as an origin-lock header, out of plans and output.
+  * Create, read, update, delete and import (`service_id:environment_id`). Rule ids are kept per `priority`, so adding, removing or reordering rules does not disturb the others.
+  * Destroy clears the ruleset and reads it back, and fails if Railway still has rules.
+  * Railway accepts Edge Rules only on a service with a domain routed through its edge. Railway's plan limits the rules per service: 5 on the workspace tested (Railway's message: "6 rules, plan allows 5"). Railway does not document this limit.
+* **New guide: Origin Lock** (`docs/guides/origin-lock.md`). Refuse requests that lack your CDN's secret header, and remove a service's `*.up.railway.app` domain while keeping its custom domain.
+
+### Fixes (Railway API changes since July 2026)
+
+* **Private networks:** see BREAKING above.
+* **New optional input fields would have been sent as zero values.** Railway added ten optional input fields that the provider never sets. Without `omitempty`, every request sent them as `false`, `0` or `""`, which can switch a setting off or fail validation. They are now omitted when unset:
+  * `ServiceCreateInput.kind`
+  * `ProjectCreateRepo.kind`
+  * `EgressGatewayServiceTargetInput.allEnvironments`
+  * `ServiceInstanceUpdateInput`: `healthcheckType`, `healthcheckPort`, `healthcheckCommand`, `preDeployTimeoutSeconds`, `hideUnhealthyReplicas`, `tracingEnabled`, `autoInstrumentationEnabled`
+
+  A new unit test (`TestGeneratedInputs_optionalFieldsAreOmittable`) fails when an optional input field is neither annotated nor listed as deliberately always sent, so a future schema refresh cannot reintroduce this.
+* **`schema.graphql` refreshed** from Railway's live API and the client regenerated.
+* **Checked, no change needed:**
+  * Deprecated fields: the provider reads none of the fields Railway has marked deprecated.
+  * Authentication: unchanged. The provider sends tokens the same way and Railway still accepts them. Railway tokens can now carry an expiry; the provider needs no change for that.
+  * `*.up.railway.app` domains: removing a `railway_service_domain` deletes only that domain. A custom domain on the same service stays attached, keeps its own CNAME target, and keeps the service's Edge Rules in force. Railway only serves a custom domain once its DNS is verified, so check `verified` before removing the Railway domain.
+
+### Not changed in this release (each has its own follow-up card)
+
+* Railway's new service-instance settings are not exposed yet: `healthcheckType`, `healthcheckPort`, `healthcheckCommand`, `preDeployTimeoutSeconds`, `hideUnhealthyReplicas`, `tracingEnabled`, `autoInstrumentationEnabled`, and `Service.kind`, `CustomDomain.isRailwayDomain`, `EgressGateway.zone`.
+* 25 older optional input fields are still always sent (for example `ProjectUpdateInput.isPublic`); they are listed in `genqlient_optional_inputs_test.go` for an audit.
+* Many resources' Delete treats Railway's "Not Authorized" as "already deleted". With a token that may not delete a resource (for example a project token and a volume), `tofu destroy` reports success while the resource stays on Railway. `railway_edge_rules` already reads back after delete; the other resources do not yet.
+
+### Known limits of a project token
+
+A project token cannot rename a service (`serviceUpdate`), rename or delete a volume, create environments, buckets, deployment triggers or project tokens, list projects, or check custom domain availability. Use an account or workspace token for those.
+
+### Tests
+
+* **Acceptance tests can run on a project token** scoped to one test project: set `RAILWAY_TEST_PROJECT_ID` and `RAILWAY_TEST_ENVIRONMENT_ID`. The harness refuses to run unless the token's project is that project, allows strict environment scoping only for that project's own environment (after checking it has no other non-fork environment), creates a fixture service and deletes it afterwards, deletes any test service left over from the run, and names any volume it cannot delete. Tests the token cannot run are skipped with the reason.
+* **`TestAccEdgeRulesResource`**: the origin-lock rule created, rotated in place, imported, extended to four rules covering all four request attributes and four actions, planned clean, and cleared on destroy, against Railway.
+* **`TestAccOriginLock_removeRailwayDomain`**: a service with a Railway domain, a custom domain and the origin-lock rule; removing the Railway domain plans only its destroy, Railway then has no Railway domain, the custom domain is still attached, and the rule is still stored.
+* `TestAccPrivateNetworkEndpointResourceDefault` deploys its own service, since Railway only creates an endpoint after a deploy. Custom domain tests use a random name each run, since custom domains are unique across Railway.
+* Unit tests for `railway_edge_rules` against a stateful fake, including rules added in front of an existing rule, and a destroy Railway refuses or that cannot be confirmed.
+* Live result on Railway (17 Dec 2026, project token on one test project): 28 passed, 0 failed, 24 skipped (each skip is a call a project token may not make, and prints its reason). Unit suite: passed.
+
 ## 0.11.5
 
 ### Fixes

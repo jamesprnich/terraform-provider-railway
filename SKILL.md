@@ -93,11 +93,12 @@ For multiple environments, use separate `railway_environment` resources and scop
 | `railway_volume_backup_schedule` | Automatic backup schedule for a volume instance | `<volume_instance_id>` |
 | `railway_service_domain` | Auto-generated public `.up.railway.app` domain | `<service_id>:<environment_name>:<domain>` |
 | `railway_custom_domain` | Custom domain with DNS verification | `<service_id>:<environment_name>:<domain>` |
+| `railway_edge_rules` | A service's whole Edge Rules ruleset in one environment (block/allow/challenge/redirect by header, host, path, client IP) | `<service_id>:<environment_id>` |
 | `railway_tcp_proxy` | TCP proxy for non-HTTP services | `<service_id>:<environment_id>:<tcp_proxy_id>` |
 | `railway_deployment_trigger` | Auto-deploy from GitHub/GitLab on push | `<project_id>:<environment_id>:<service_id>:<trigger_id>` |
 | `railway_egress_gateway` | Static egress IP for external service allowlisting | `<service_id>:<environment_id>` |
-| `railway_private_network` | Private network for internal service-to-service communication | `<environment_id>:<network_public_id>` |
-| `railway_private_network_endpoint` | Connects a service to a private network with a DNS name | `<environment_id>:<private_network_id>:<service_id>` |
+| `railway_private_network` | Adopts the environment's private network (Railway provides one, named `railway`); destroy only forgets it | `<environment_id>:<network_public_id>` |
+| `railway_private_network_endpoint` | Adopts a service's endpoint (created when the service deploys); can rename `dns_name`; destroy only forgets it | `<environment_id>:<private_network_id>:<service_id>` |
 | `railway_project_token` | Project-scoped deploy token for CI/CD (sensitive) | `<project_id>:<token_id>` |
 | `railway_trusted_domain` | Workspace-level trusted domain for SSO | `<workspace_id>:<trusted_domain_id>` |
 | `railway_notification_rule` | Notification rule (webhook, Slack, email) — replaces `railway_webhook` | `<workspace_id>:<rule_id>` |
@@ -212,21 +213,50 @@ Notes:
 For inter-service communication (e.g., app → Postgres), use private networking instead of public URLs:
 
 ```terraform
+# Railway provides one network per environment, named "railway": adopt it.
 resource "railway_private_network" "internal" {
   project_id     = railway_project.main.id
   environment_id = local.environment_id
-  name           = "internal"
+  name           = "railway"
 }
 
+# Railway creates the endpoint when the service first deploys.
 resource "railway_private_network_endpoint" "postgres" {
   private_network_id = railway_private_network.internal.id
   service_id         = railway_service.postgres.id
   environment_id     = local.environment_id
-  service_name       = railway_service.postgres.name
+  depends_on         = [railway_service_instance.postgres]
 }
 ```
 
 Services can then reach each other via `<service-name>.railway.internal`.
+
+### Edge Rules (origin lock)
+
+Refuse any request without the secret header your CDN adds. Railway only accepts Edge Rules on a service with a domain routed through its edge, so declare the domain first. One `railway_edge_rules` per service and environment: Railway replaces the whole ruleset on every change. Railway's plan limits rules per service (5 on the workspace tested).
+
+```terraform
+resource "railway_edge_rules" "web" {
+  service_id     = railway_service.web.id
+  environment_id = local.environment_id
+  depends_on     = [railway_custom_domain.web]
+
+  rules = [{
+    description = "Origin lock"
+    priority    = 10
+    match       = "none" # block when the header is not equal, or missing
+    conditions = [{
+      attribute       = "header"
+      header_name     = "x-origin-lock"
+      operator        = "eq"
+      sensitive_value = var.origin_lock_secret
+    }]
+    action = "block"
+  }]
+}
+```
+
+To drop the `*.up.railway.app` domain, remove its `railway_service_domain`: the custom domain and the rules stay. Check `railway_custom_domain.web.verified` is `true` first; Railway only serves a verified custom domain. See `docs/guides/origin-lock.md`.
 
 ### Deployment Triggers
 

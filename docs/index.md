@@ -21,6 +21,7 @@ There are several ways to provide the required token:
 
 * [Multi-Environment Scoping](guides/multi-environment-scoping.md) — The v0.11.0 fork-based design: why the provider is opinionated about environment scoping, how the `core`/`dev`/`prd` pattern works, the Railway-API footguns it prevents, and how to opt out.
 * [Authentication Guide](guides/authentication.md) — Token types, permissions, and troubleshooting.
+* [Origin Lock Guide](guides/origin-lock.md): refuse requests that did not come through your CDN with `railway_edge_rules`, and remove a service's `*.up.railway.app` domain.
 
 ## Example Usage
 

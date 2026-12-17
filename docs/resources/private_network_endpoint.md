@@ -3,25 +3,28 @@
 page_title: "railway_private_network_endpoint Resource - railway"
 subcategory: ""
 description: |-
-  Railway private network endpoint. Connects a service to a private network, enabling internal service-to-service communication.
+  Railway private network endpoint: a service's address on its environment's private network. Railway creates the endpoint when the service deploys; this resource adopts it and can rename its dns_name. Destroying it only removes it from state.
 ---
 
 # railway_private_network_endpoint (Resource)
 
-Railway private network endpoint. Connects a service to a private network, enabling internal service-to-service communication.
+Railway private network endpoint: a service's address on its environment's private network. Railway creates the endpoint when the service deploys; this resource adopts it and can rename its `dns_name`. Destroying it only removes it from state.
 
 ## Example Usage
 
 ```terraform
+# Railway creates a service's endpoint when the service first deploys, so
+# depend on the deploy. This adopts the endpoint; destroying the resource
+# only removes it from state.
 resource "railway_private_network_endpoint" "api" {
   private_network_id = railway_private_network.internal.id
   service_id         = railway_service.api.id
   environment_id     = railway_project.example.default_environment.id
-  service_name       = railway_service.api.name
 
   # Optional
   # dns_name = "api-internal"
-  # tags     = ["backend"]
+
+  depends_on = [railway_service_instance.api]
 }
 ```
 
@@ -37,14 +40,14 @@ resource "railway_private_network_endpoint" "api" {
 ### Optional
 
 - `dns_name` (String) DNS name of the endpoint within the private network. Can be changed via rename.
-- `service_name` (String) Name of the service. Required for creation (used in the create API input), but not needed for import since it is not returned by the API.
-- `tags` (List of String) Tags associated with the private network endpoint.
+- `service_name` (String, Deprecated) Not used since v0.12.0: Railway creates the endpoint itself, so there is no create input to send it in. Kept so existing configurations still plan.
 - `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
 
 ### Read-Only
 
 - `id` (String) Identifier of the private network endpoint (publicId).
 - `private_ips` (List of String) List of private IP addresses assigned to the endpoint.
+- `tags` (List of String) Tags Railway reports for the endpoint. Read-only since v0.12.0: Railway's API can no longer set them.
 
 <a id="nestedatt--timeouts"></a>
 ### Nested Schema for `timeouts`
