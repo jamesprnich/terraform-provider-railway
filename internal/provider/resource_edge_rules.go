@@ -2,7 +2,10 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/Khan/genqlient/graphql"
@@ -711,12 +714,16 @@ func matchPriorEdgeRule(r edgeRule, prior []EdgeRuleModel) *EdgeRuleModel {
 
 // matchPriorEdgeCondition finds the condition of the prior rule with the same
 // attribute, header name (case-insensitive) and operator. With more than one
-// candidate it returns nil, so the caller falls back to the fail-closed default.
+// candidate it picks the one whose prior value or sensitive_value equals the
+// stored value; if none does, it returns nil, so the caller falls back to the
+// fail-closed default.
 func matchPriorEdgeCondition(c edgeCondition, rule *EdgeRuleModel) *EdgeConditionModel {
 	if rule == nil {
 		return nil
 	}
 	var found *EdgeConditionModel
+	ambiguous := false
+	var byValue *EdgeConditionModel
 	for i := range rule.Conditions {
 		p := &rule.Conditions[i]
 		if p.Attribute.ValueString() != c.Attribute || p.Operator.ValueString() != c.Operator {
@@ -729,24 +736,44 @@ func matchPriorEdgeCondition(c edgeCondition, rule *EdgeRuleModel) *EdgeConditio
 		if !strings.EqualFold(p.HeaderName.ValueString(), name) {
 			continue
 		}
+		if c.Value != nil && ((known(p.Value) && p.Value.ValueString() == *c.Value) ||
+			(known(p.SensitiveValue) && p.SensitiveValue.ValueString() == *c.Value)) && byValue == nil {
+			byValue = p
+		}
 		if found != nil {
-			return nil
+			ambiguous = true
 		}
 		found = p
+	}
+	if ambiguous {
+		return byValue
 	}
 	return found
 }
 
 // redactEdgeSecrets removes every sensitive_value in rules from text taken
 // from Railway (an error message), in case Railway echoes a value back.
+// Longest secrets go first, so a secret that starts with another is not
+// half replaced, and each is also matched JSON-escaped and in any case.
 func redactEdgeSecrets(text string, ruleSets ...[]EdgeRuleModel) string {
+	var secrets []string
 	for _, rules := range ruleSets {
 		for _, r := range rules {
 			for _, c := range r.Conditions {
 				if known(c.SensitiveValue) && c.SensitiveValue.ValueString() != "" {
-					text = strings.ReplaceAll(text, c.SensitiveValue.ValueString(), "(sensitive value)")
+					secrets = append(secrets, c.SensitiveValue.ValueString())
 				}
 			}
+		}
+	}
+	sort.Slice(secrets, func(i, j int) bool { return len(secrets[i]) > len(secrets[j]) })
+	for _, secret := range secrets {
+		forms := []string{secret}
+		if escaped, err := json.Marshal(secret); err == nil {
+			forms = append(forms, strings.Trim(string(escaped), `"`))
+		}
+		for _, form := range forms {
+			text = regexp.MustCompile(`(?i)`+regexp.QuoteMeta(form)).ReplaceAllLiteralString(text, "(sensitive value)")
 		}
 	}
 	return text
@@ -865,10 +892,15 @@ func edgeRuleModels(rules []edgeRule, prior []EdgeRuleModel) []EdgeRuleModel {
 			}
 			if c.Value != nil {
 				sensitive := c.Attribute == "header"
-				if p := matchPriorEdgeCondition(c, priorRule); p != nil {
+				p := matchPriorEdgeCondition(c, priorRule)
+				if p != nil {
 					sensitive = !p.SensitiveValue.IsNull()
 				}
-				if secrets[*c.Value] {
+				// A value OpenTofu already holds in plain value stays there
+				// (it is public in the configuration); any other value equal
+				// to a known secret is sensitive.
+				publicHere := p != nil && known(p.Value) && p.Value.ValueString() == *c.Value
+				if secrets[*c.Value] && !publicHere {
 					sensitive = true
 				}
 				if sensitive {

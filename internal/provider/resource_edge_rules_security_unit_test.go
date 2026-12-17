@@ -136,3 +136,46 @@ func TestRedactEdgeSecrets(t *testing.T) {
 		t.Errorf("secret not redacted: %s", got)
 	}
 }
+
+// Re-review W1: a public value next to a secret on the same header and
+// operator, or a public value equal to a secret elsewhere, reads back where
+// the configuration has it, so the plan settles.
+func TestEdgeRuleModels_publicValuesSettle(t *testing.T) {
+	hn, pub, sec := "x-h", "pub", "sec"
+	prior := []EdgeRuleModel{{Id: types.StringValue("rul_1"), Priority: types.Int64Value(1), Conditions: []EdgeConditionModel{
+		{Attribute: types.StringValue("header"), HeaderName: types.StringValue(hn), Operator: types.StringValue("eq"), Value: types.StringValue(pub), SensitiveValue: types.StringNull()},
+		{Attribute: types.StringValue("header"), HeaderName: types.StringValue(hn), Operator: types.StringValue("eq"), Value: types.StringNull(), SensitiveValue: types.StringValue(sec)},
+	}}, {Id: types.StringValue("rul_2"), Priority: types.Int64Value(2), Conditions: []EdgeConditionModel{
+		{Attribute: types.StringValue("path"), HeaderName: types.StringNull(), Operator: types.StringValue("eq"), Value: types.StringValue(sec), SensitiveValue: types.StringNull()},
+	}}}
+	got := edgeRuleModels([]edgeRule{
+		{ID: "rul_1", Priority: 1, Enabled: true, Match: edgeMatchAny, Action: edgeActionBlock, Conditions: []edgeCondition{
+			{Attribute: "header", HeaderName: &hn, Operator: "eq", Value: &pub},
+			{Attribute: "header", HeaderName: &hn, Operator: "eq", Value: &sec},
+		}},
+		{ID: "rul_2", Priority: 2, Enabled: true, Match: edgeMatchAll, Action: edgeActionBlock, Conditions: []edgeCondition{
+			{Attribute: "path", Operator: "eq", Value: &sec},
+		}},
+	}, prior)
+	if got[0].Conditions[0].Value.ValueString() != pub || got[0].Conditions[1].SensitiveValue.ValueString() != sec {
+		t.Errorf("rule 1 did not read back as configured: %+v", got[0].Conditions)
+	}
+	if got[1].Conditions[0].Value.ValueString() != sec {
+		t.Errorf("a value configured in plain value should stay there: %+v", got[1].Conditions)
+	}
+}
+
+// Re-review W2: overlapping, JSON-escaped and case-changed echoes are redacted.
+func TestRedactEdgeSecrets_forms(t *testing.T) {
+	rules := []EdgeRuleModel{{Conditions: []EdgeConditionModel{
+		{SensitiveValue: types.StringValue("abc")}, {SensitiveValue: types.StringValue("abcdef")}, {SensitiveValue: types.StringValue(`q"t\x`)},
+	}}}
+	for _, text := range []string{`value abcdef rejected`, `value ABCDEF rejected`, `{"value":"q\"t\\x"}`} {
+		got := redactEdgeSecrets(text, rules)
+		for _, leak := range []string{"abc", "ABC", "def", "DEF", `q\"t`, `q"t`} {
+			if strings.Contains(got, leak) {
+				t.Errorf("%q -> %q still contains %q", text, got, leak)
+			}
+		}
+	}
+}
