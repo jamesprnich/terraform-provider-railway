@@ -13,6 +13,7 @@ import (
 )
 
 func TestAccVolumeResourceDefault(t *testing.T) {
+	testAccSkipIfProjectScoped(t, "it creates a volume, and a project token cannot delete volumes (volumeDelete is Not Authorized), so the volume would be left in provider-tests")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,

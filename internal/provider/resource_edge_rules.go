@@ -9,6 +9,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -24,6 +25,7 @@ import (
 var _ resource.Resource = &EdgeRulesResource{}
 var _ resource.ResourceWithImportState = &EdgeRulesResource{}
 var _ resource.ResourceWithValidateConfig = &EdgeRulesResource{}
+var _ resource.ResourceWithModifyPlan = &EdgeRulesResource{}
 
 func NewEdgeRulesResource() resource.Resource {
 	return &EdgeRulesResource{}
@@ -130,10 +132,9 @@ func (r *EdgeRulesResource) Schema(ctx context.Context, req resource.SchemaReque
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"id": schema.StringAttribute{
-							MarkdownDescription: "Railway's identifier for the rule (`rul_...`).",
-							Description:         "Railway's identifier for the rule.",
+							MarkdownDescription: "Railway's identifier for the rule (`rul_...`). A rule keeps its identifier while its `priority` stays the same.",
+							Description:         "Railway's identifier for the rule. A rule keeps its identifier while its priority stays the same.",
 							Computed:            true,
-							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 						},
 						"description": schema.StringAttribute{
 							MarkdownDescription: "Human-readable name of the rule, up to 256 characters.",
@@ -425,7 +426,7 @@ func (r *EdgeRulesResource) Create(ctx context.Context, req resource.CreateReque
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	r.write(ctx, &plan, nil, &resp.Diagnostics)
+	r.write(ctx, &plan, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -440,7 +441,7 @@ func (r *EdgeRulesResource) Update(ctx context.Context, req resource.UpdateReque
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	r.write(ctx, &plan, state.Rules, &resp.Diagnostics)
+	r.write(ctx, &plan, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -449,17 +450,17 @@ func (r *EdgeRulesResource) Update(ctx context.Context, req resource.UpdateReque
 }
 
 // write replaces the ruleset with plan's rules and fills plan from what
-// Railway stored. Rule ids are kept by position: the rule at index i keeps
-// the id it had at index i, which matches what UseStateForUnknown planned.
-func (r *EdgeRulesResource) write(ctx context.Context, plan *EdgeRulesResourceModel, prior []EdgeRuleModel, diags interface {
+// Railway stored. A rule whose id ModifyPlan kept is sent with that id, which
+// Railway keeps; Railway assigns an id to every other rule.
+func (r *EdgeRulesResource) write(ctx context.Context, plan *EdgeRulesResourceModel, diags interface {
 	AddError(string, string)
 	HasError() bool
 }) {
 	rules := make([]edgeRule, len(plan.Rules))
 	for i, m := range plan.Rules {
 		rules[i] = edgeRuleFromModel(m)
-		if i < len(prior) && known(prior[i].Id) {
-			rules[i].ID = prior[i].Id.ValueString()
+		if known(m.Id) {
+			rules[i].ID = m.Id.ValueString()
 		}
 	}
 	response, err := updateServiceEdgeRules(ctx, *r.client, UpdateServiceEdgeRulesInput{
@@ -486,9 +487,89 @@ func (r *EdgeRulesResource) write(ctx context.Context, plan *EdgeRulesResourceMo
 		return
 	}
 	for i := range plan.Rules {
+		if known(plan.Rules[i].Id) && plan.Rules[i].Id.ValueString() != stored[i].ID {
+			diags.AddError("Unexpected API response", fmt.Sprintf("Railway changed the id of edge rule %s to %s.", plan.Rules[i].Id.ValueString(), stored[i].ID))
+			return
+		}
 		plan.Rules[i].Id = types.StringValue(stored[i].ID)
 	}
 	plan.Id = types.StringValue(plan.ServiceId.ValueString() + ":" + plan.EnvironmentId.ValueString())
+}
+
+// ModifyPlan plans each rule's id. Priorities are unique within a ruleset,
+// so a rule keeps the id of the prior rule with the same priority, wherever
+// it sits in the list; any other rule's id is unknown until Railway assigns
+// one. It works on the raw list so unknown values inside rules are kept.
+func (r *EdgeRulesResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() {
+		return
+	}
+	var planned types.List
+	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root("rules"), &planned)...)
+	if resp.Diagnostics.HasError() || !known(planned) {
+		return
+	}
+	priorIds := map[int64]string{}
+	if !req.State.Raw.IsNull() {
+		var prior types.List
+		resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("rules"), &prior)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		if known(prior) {
+			for _, el := range prior.Elements() {
+				obj, ok := el.(types.Object)
+				if !ok || !known(obj) {
+					continue
+				}
+				priority, _ := obj.Attributes()["priority"].(types.Int64)
+				id, _ := obj.Attributes()["id"].(types.String)
+				if known(priority) && known(id) {
+					priorIds[priority.ValueInt64()] = id.ValueString()
+				}
+			}
+		}
+	}
+	elements := planned.Elements()
+	out := make([]attr.Value, len(elements))
+	changed := false
+	for i, el := range elements {
+		out[i] = el
+		obj, ok := el.(types.Object)
+		if !ok || !known(obj) {
+			continue
+		}
+		attrs := make(map[string]attr.Value, len(obj.Attributes()))
+		for k, v := range obj.Attributes() {
+			attrs[k] = v
+		}
+		want := types.StringUnknown()
+		if priority, ok := attrs["priority"].(types.Int64); ok && known(priority) {
+			if id, ok := priorIds[priority.ValueInt64()]; ok {
+				want = types.StringValue(id)
+			}
+		}
+		if attrs["id"].Equal(want) {
+			continue
+		}
+		attrs["id"] = want
+		newObj, diags := types.ObjectValue(obj.AttributeTypes(ctx), attrs)
+		resp.Diagnostics.Append(diags...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		out[i] = newObj
+		changed = true
+	}
+	if !changed {
+		return
+	}
+	newList, diags := types.ListValue(planned.ElementType(ctx), out)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("rules"), newList)...)
 }
 
 func (r *EdgeRulesResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -540,10 +621,33 @@ func (r *EdgeRulesResource) Delete(ctx context.Context, req resource.DeleteReque
 		ServiceId:     state.ServiceId.ValueString(),
 		EnvironmentId: state.EnvironmentId.ValueString(),
 	})
-	if err != nil && !isNotFoundOrGone(err) && !strings.Contains(err.Error(), "no domains routed through the edge") {
+	noDomain := err != nil && strings.Contains(err.Error(), "no domains routed through the edge")
+	if err != nil && !isNotFoundOrGone(err) && !noDomain {
 		resp.Diagnostics.AddError("Client Error", fmt.Sprintf("Unable to clear edge rules (service_id=%s, environment_id=%s), got error: %s",
 			state.ServiceId.ValueString(), state.EnvironmentId.ValueString(), err))
 		return
+	}
+	if err != nil {
+		// Railway answers "Not Authorized" both for a service that is gone and
+		// for a token that may not change it, and refuses any change once the
+		// service has no domain. Only report success if no rule remains.
+		remaining := 0
+		if got, readErr := getServiceEdgeRules(ctx, *r.client, state.ServiceId.ValueString(), state.EnvironmentId.ValueString()); readErr == nil && got.ServiceInstance.EdgeConfig != nil {
+			if stored, decErr := decodeEdgeRuleset(got.ServiceInstance.EdgeConfig.EdgeRules); decErr == nil {
+				remaining = len(stored)
+			}
+		}
+		switch {
+		case remaining > 0 && noDomain:
+			resp.Diagnostics.AddWarning("Edge rules left on Railway",
+				fmt.Sprintf("Service %s has no domain any more, and Railway refuses to change Edge Rules without one, so its %d rule(s) stay stored on Railway. They take effect again if a domain is added. Add a domain and destroy again to remove them.",
+					state.ServiceId.ValueString(), remaining))
+		case remaining > 0:
+			resp.Diagnostics.AddError("Unable to clear edge rules",
+				fmt.Sprintf("Railway answered %q and service %s still has %d edge rule(s). Check that the token may change this service in environment %s.",
+					err, state.ServiceId.ValueString(), remaining, state.EnvironmentId.ValueString()))
+			return
+		}
 	}
 	tflog.Info(ctx, "cleared edge rules", map[string]interface{}{"service_id": state.ServiceId.ValueString(), "environment_id": state.EnvironmentId.ValueString()})
 }

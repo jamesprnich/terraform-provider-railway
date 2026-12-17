@@ -4,21 +4,27 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
+// Railway creates a service's private network endpoint when the service
+// first deploys, so the test deploys its own service (railway_service_instance
+// deploys on create) and the endpoint depends on that deploy.
 func TestAccPrivateNetworkEndpointResourceDefault(t *testing.T) {
+	name := "tf-acc-pne-" + acctest.RandString(6)
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckServiceDestroy,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccPrivateNetworkEndpointResourceConfig(),
+				Config: testAccPrivateNetworkEndpointResourceConfig(name),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet("railway_private_network_endpoint.test", "id"),
 					resource.TestCheckResourceAttr("railway_private_network_endpoint.test", "environment_id", testAccEnvironmentId),
-					resource.TestCheckResourceAttr("railway_private_network_endpoint.test", "service_id", testAccServiceId),
+					resource.TestCheckResourceAttrPair("railway_private_network_endpoint.test", "service_id", "railway_service.pne", "id"),
 					resource.TestCheckResourceAttrSet("railway_private_network_endpoint.test", "dns_name"),
 					resource.TestCheckResourceAttrSet("railway_private_network_endpoint.test", "private_ips.#"),
 				),
@@ -42,20 +48,37 @@ func TestAccPrivateNetworkEndpointResource_disappears(t *testing.T) {
 	t.Skip("Railway API returns null for both deleted and existing resources — disappears covered by unit test")
 }
 
-func testAccPrivateNetworkEndpointResourceConfig() string {
+func testAccPrivateNetworkEndpointResourceConfig(name string) string {
+	envBlock, envRef := testAccServiceEnvironment(name)
 	return fmt.Sprintf(`
+%s
+resource "railway_service" "pne" {
+  name           = %q
+  project_id     = %q
+  environment_id = %s
+}
+
+resource "railway_service_instance" "pne" {
+  service_id     = railway_service.pne.id
+  environment_id = railway_service.pne.environment_id
+  source_image   = "nginx:1.27-alpine"
+}
+
 resource "railway_private_network" "test" {
-  project_id     = "%s"
-  environment_id = "%s"
+  project_id     = %q
+  environment_id = railway_service.pne.environment_id
   name           = "railway"
 }
 
 resource "railway_private_network_endpoint" "test" {
   private_network_id = railway_private_network.test.id
-  service_id         = "%s"
-  environment_id     = "%s"
+  service_id         = railway_service.pne.id
+  environment_id     = railway_service.pne.environment_id
+
+  # Railway creates the endpoint when the service first deploys.
+  depends_on = [railway_service_instance.pne]
 }
-`, testAccProjectId, testAccEnvironmentId, testAccServiceId, testAccEnvironmentId)
+`, envBlock, name, testAccProjectId, envRef, testAccProjectId)
 }
 
 func TestPrivateNetworkEndpointResource_basic(t *testing.T) {

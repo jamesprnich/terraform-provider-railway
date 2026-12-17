@@ -447,3 +447,122 @@ func TestEdgeRulesCodec_decodesDashboardShapes(t *testing.T) {
 		t.Errorf("a cleared (null) ruleset should decode to no rules, got %v, %v", rules, err)
 	}
 }
+
+// edgeGrownConfig is the origin lock with three rules added in front of it,
+// so the origin lock moves from position 0 to position 3.
+func edgeGrownConfig(serverURL, secret string) string {
+	return testUnitProviderConfig(serverURL) + fmt.Sprintf(`
+resource "railway_edge_rules" "test" {
+  service_id     = %q
+  environment_id = %q
+
+  rules = [
+    {
+      description = "Office may reach admin"
+      priority    = 5
+      conditions = [
+        { attribute = "path", operator = "matches", value = "/admin*" },
+        { attribute = "client_ip", operator = "in", values = ["203.0.113.0/24", "198.51.100.7"] },
+      ]
+      action = "allow"
+    },
+    {
+      priority   = 20
+      match      = "any"
+      conditions = [{ attribute = "host", operator = "eq", value = "old.example.com" }]
+      action     = "redirect"
+      redirect   = { host = "new.example.com", status = 308 }
+    },
+    {
+      priority       = 30
+      enabled        = false
+      conditions     = [{ attribute = "path", operator = "contains", value = "/api" }]
+      action         = "cache_override"
+      cache_override = { bypass = true }
+    },
+    {
+      description = "Origin lock"
+      priority    = 10
+      match       = "none"
+      conditions = [{
+        attribute       = "header"
+        header_name     = "x-origin-lock"
+        operator        = "eq"
+        sensitive_value = %q
+      }]
+      action = "block"
+      block  = { status = 403 }
+    },
+  ]
+}
+`, edgeTestServiceId, edgeTestEnvId, secret)
+}
+
+// Adding rules in front of an existing one moves it to a new position; it
+// keeps its id, matched by priority, and new rules get Railway's ids.
+func TestEdgeRulesResource_rulesAddedInFront(t *testing.T) {
+	api := &fakeEdgeAPI{}
+	srv := api.server(t)
+	defer srv.Close()
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: edgeOriginLockConfig(srv.URL, "s3cret-1")},
+			{
+				Config: edgeGrownConfig(srv.URL, "s3cret-1"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					// The origin lock keeps its id at its new position.
+					resource.TestCheckResourceAttr("railway_edge_rules.test", "rules.3.id", "rul_fake1"),
+					resource.TestCheckResourceAttr("railway_edge_rules.test", "rules.0.id", "rul_fake2"),
+					resource.TestCheckResourceAttr("railway_edge_rules.test", "rules.1.id", "rul_fake3"),
+					resource.TestCheckResourceAttr("railway_edge_rules.test", "rules.2.id", "rul_fake4"),
+				),
+			},
+			{Config: edgeGrownConfig(srv.URL, "s3cret-1"), PlanOnly: true},
+			{
+				// Back to the origin lock alone: it is still rul_fake1.
+				Config: edgeOriginLockConfig(srv.URL, "s3cret-1"),
+				Check:  resource.TestCheckResourceAttr("railway_edge_rules.test", "rules.0.id", "rul_fake1"),
+			},
+		},
+	})
+}
+
+// Railway answers "Not Authorized" for a service that is gone and also for a
+// token that may not change it. Destroy must not report success while the
+// rules are still on Railway.
+func TestEdgeRulesResource_destroyRefusedIsNotSuccess(t *testing.T) {
+	api := &fakeEdgeAPI{}
+	srv := api.server(t)
+	defer srv.Close()
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: edgeOriginLockConfig(srv.URL, "s3cret-1")},
+			{
+				PreConfig: func() {
+					api.mu.Lock()
+					api.failMsg = "Not Authorized"
+					api.mu.Unlock()
+				},
+				Config:      edgeOriginLockConfig(srv.URL, "s3cret-1"),
+				Destroy:     true,
+				ExpectError: regexp.MustCompile(`Unable to clear edge rules`),
+			},
+			{
+				PreConfig: func() {
+					api.mu.Lock()
+					api.failMsg = ""
+					api.mu.Unlock()
+				},
+				Config: edgeOriginLockConfig(srv.URL, "s3cret-1"),
+			},
+		},
+		CheckDestroy: func(*terraform.State) error {
+			if rules, _ := api.snapshot()["rules"].([]interface{}); len(rules) != 0 {
+				return fmt.Errorf("fake API still has %d rules", len(rules))
+			}
+			return nil
+		},
+	})
+}

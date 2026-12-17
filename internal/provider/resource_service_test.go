@@ -60,6 +60,7 @@ func TestAccServiceResource_basic(t *testing.T) {
 }
 
 func TestAccServiceResource_renameAndIcon(t *testing.T) {
+	testAccSkipIfProjectScoped(t, "renaming a service uses serviceUpdate, which changes it in every environment; a project token is Not Authorized")
 	name := "tf-acc-svc-" + acctest.RandString(6)
 	renamed := name + "-r"
 
@@ -84,6 +85,7 @@ func TestAccServiceResource_renameAndIcon(t *testing.T) {
 }
 
 func TestAccServiceResource_withInlineVolume(t *testing.T) {
+	testAccSkipIfProjectScoped(t, "it creates a volume, and a project token cannot delete volumes (volumeDelete is Not Authorized), so the volume would be left in provider-tests")
 	name := "tf-acc-svc-" + acctest.RandString(6)
 
 	resource.Test(t, resource.TestCase{

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -93,6 +94,11 @@ func runProjectScoped(m *testing.M) int {
 		return 1
 	}
 
+	if err := allowScopedNonForkEnvironment(ctx, client, projectId, envId); err != nil {
+		log.Printf("TestMain: REFUSING to run acceptance tests: %s", err)
+		return 1
+	}
+
 	testAccProjectId = projectId
 	testAccProjectName = testAccScopedProjectName
 	testAccEnvironmentId = envId
@@ -124,6 +130,7 @@ func runProjectScoped(m *testing.M) int {
 		} else {
 			fmt.Fprintf(os.Stderr, "TestMain: deleted fixture service %s (%s)\n", serviceName, testAccServiceId)
 		}
+		sweepScopedProject(ctx, client, projectId, envId)
 	}()
 
 	image := "nginx:1.27-alpine"
@@ -148,4 +155,103 @@ func runProjectScoped(m *testing.M) int {
 	log.Printf("TestMain: project-scoped fixtures ready: project=%s env=%s service=%s",
 		testAccProjectId, testAccEnvironmentId, testAccServiceId)
 	return m.Run()
+}
+
+// allowScopedNonForkEnvironment lets strict env-scoping accept the test
+// project's own environment, which is not a fork. Strict mode refuses a
+// non-fork target because Railway then creates the service in every non-fork
+// environment of the project. That cannot leak here only if the project has
+// no other non-fork environment, so the harness refuses to run otherwise.
+// Every other strict check stays on, and any other project is still refused.
+func allowScopedNonForkEnvironment(ctx context.Context, client graphql.Client, projectId, envId string) error {
+	resp, err := getEnvironments(ctx, client, projectId)
+	if err != nil {
+		return fmt.Errorf("listing %s's environments: %w", testAccScopedProjectName, err)
+	}
+	found := false
+	for _, edge := range resp.Environments.Edges {
+		if edge.Node.Id == envId {
+			found = true
+			continue
+		}
+		if edge.Node.SourceEnvironment.Id == "" {
+			return fmt.Errorf("%s has another non-fork environment %q (%s): a service created in %s would also appear there",
+				testAccScopedProjectName, edge.Node.Name, edge.Node.Id, envId)
+		}
+	}
+	if !found {
+		return fmt.Errorf("environment %s is not in project %s", envId, projectId)
+	}
+	testOnlyNonForkEnvAllowedHook = func(p, e string) bool {
+		return p == projectId && e == envId
+	}
+	return nil
+}
+
+// testAccScopedNamePrefixes are the name prefixes of services the tests
+// create. The sweep deletes only services named this way.
+var testAccScopedNamePrefixes = []string{"tf-acc-", "acc-test-service-"}
+
+type scopedProjectContents struct {
+	Project struct {
+		Services struct {
+			Edges []struct {
+				Node struct {
+					Id   string `json:"id"`
+					Name string `json:"name"`
+				} `json:"node"`
+			} `json:"edges"`
+		} `json:"services"`
+		Volumes struct {
+			Edges []struct {
+				Node struct {
+					Id   string `json:"id"`
+					Name string `json:"name"`
+				} `json:"node"`
+			} `json:"edges"`
+		} `json:"volumes"`
+	} `json:"project"`
+}
+
+// sweepScopedProject runs after every project-scoped run. Each test deletes
+// what it creates, but the provider's Delete methods treat some Railway
+// errors as "already gone", so a failed delete can pass unnoticed. The sweep
+// deletes any test-named service still in provider-tests, and names every
+// volume left there: a project token cannot delete volumes, so those need
+// an account token.
+func sweepScopedProject(ctx context.Context, client graphql.Client, projectId, envId string) {
+	var contents scopedProjectContents
+	err := client.MakeRequest(ctx, &graphql.Request{
+		OpName: "testScopedProjectContents",
+		Query: `query testScopedProjectContents($id: String!) {
+  project(id: $id) {
+    services { edges { node { id name } } }
+    volumes { edges { node { id name } } }
+  }
+}`,
+		Variables: map[string]string{"id": projectId},
+	}, &graphql.Response{Data: &contents})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "TestMain: WARNING: could not list %s's contents to sweep it: %s\n", testAccScopedProjectName, err)
+		return
+	}
+	for _, edge := range contents.Project.Services.Edges {
+		name := edge.Node.Name
+		ours := false
+		for _, prefix := range testAccScopedNamePrefixes {
+			ours = ours || strings.HasPrefix(name, prefix)
+		}
+		if !ours {
+			fmt.Fprintf(os.Stderr, "TestMain: WARNING: %s has a service the tests did not name, left alone: %s (%s)\n", testAccScopedProjectName, name, edge.Node.Id)
+			continue
+		}
+		if _, err := deleteService(ctx, client, edge.Node.Id, &envId); err != nil {
+			fmt.Fprintf(os.Stderr, "TestMain: WARNING: leftover test service %s (%s) could not be deleted: %s\n", name, edge.Node.Id, err)
+		} else {
+			fmt.Fprintf(os.Stderr, "TestMain: deleted leftover test service %s (%s)\n", name, edge.Node.Id)
+		}
+	}
+	for _, edge := range contents.Project.Volumes.Edges {
+		fmt.Fprintf(os.Stderr, "TestMain: WARNING: volume left in %s, needs an account token to delete: %s (%s)\n", testAccScopedProjectName, edge.Node.Name, edge.Node.Id)
+	}
 }
