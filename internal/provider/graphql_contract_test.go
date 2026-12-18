@@ -436,36 +436,6 @@ func TestGraphQLContract_DeploymentTriggerUpdateInput_serialization(t *testing.T
 	}
 }
 
-func TestGraphQLContract_PrivateNetworkEndpointCreateOrGetInput_serialization(t *testing.T) {
-	t.Parallel()
-
-	input := PrivateNetworkEndpointCreateOrGetInput{
-		EnvironmentId:    "env-1",
-		PrivateNetworkId: "pn-1",
-		ServiceId:        "svc-1",
-		ServiceName:      "web",
-		Tags:             []string{"api"},
-	}
-
-	b, err := json.Marshal(input)
-	if err != nil {
-		t.Fatalf("failed to marshal PrivateNetworkEndpointCreateOrGetInput: %s", err)
-	}
-
-	var m map[string]interface{}
-	if err := json.Unmarshal(b, &m); err != nil {
-		t.Fatalf("unmarshal: %s", err)
-	}
-
-	assertEqual(t, "environmentId", m["environmentId"].(string), "env-1")
-	assertEqual(t, "privateNetworkId", m["privateNetworkId"].(string), "pn-1")
-	assertEqual(t, "serviceId", m["serviceId"].(string), "svc-1")
-	assertEqual(t, "serviceName", m["serviceName"].(string), "web")
-}
-
-// --- Mutation response field name tests ---
-// Verify the top-level mutation response field names match the API.
-
 func TestGraphQLContract_mutationResponseFieldNames(t *testing.T) {
 	t.Parallel()
 
@@ -485,32 +455,6 @@ func TestGraphQLContract_mutationResponseFieldNames(t *testing.T) {
 					t.Fatalf("deserialize error: %s", err)
 				}
 				assertBoolEqual(t, "EgressGatewayAssociationsClear", envelope.Data.EgressGatewayAssociationsClear, true)
-			},
-		},
-		{
-			name: "privateNetworksForEnvironmentDelete returns boolean",
-			json: `{"data":{"privateNetworksForEnvironmentDelete":true}}`,
-			validate: func(t *testing.T, raw []byte) {
-				var envelope struct {
-					Data deletePrivateNetworksForEnvironmentResponse `json:"data"`
-				}
-				if err := json.Unmarshal(raw, &envelope); err != nil {
-					t.Fatalf("deserialize error: %s", err)
-				}
-				assertBoolEqual(t, "PrivateNetworksForEnvironmentDelete", envelope.Data.PrivateNetworksForEnvironmentDelete, true)
-			},
-		},
-		{
-			name: "privateNetworkEndpointDelete returns boolean",
-			json: `{"data":{"privateNetworkEndpointDelete":true}}`,
-			validate: func(t *testing.T, raw []byte) {
-				var envelope struct {
-					Data deletePrivateNetworkEndpointResponse `json:"data"`
-				}
-				if err := json.Unmarshal(raw, &envelope); err != nil {
-					t.Fatalf("deserialize error: %s", err)
-				}
-				assertBoolEqual(t, "PrivateNetworkEndpointDelete", envelope.Data.PrivateNetworkEndpointDelete, true)
 			},
 		},
 		{

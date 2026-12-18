@@ -12,6 +12,7 @@ query getService($id: String!) {
   }
 }
 
+# @genqlient(for: "ServiceCreateInput.kind", omitempty: true, pointer: true)
 # @genqlient(for: "ServiceCreateInput.environmentId", omitempty: true, pointer: true)
 # @genqlient(for: "ServiceCreateInput.branch", omitempty: true, pointer: true)
 # @genqlient(for: "ServiceCreateInput.source", omitempty: true, pointer: true)

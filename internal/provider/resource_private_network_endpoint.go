@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -51,8 +52,8 @@ func (r *PrivateNetworkEndpointResource) Metadata(ctx context.Context, req resou
 func (r *PrivateNetworkEndpointResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Version:             1,
-		MarkdownDescription: "Railway private network endpoint. Connects a service to a private network, enabling internal service-to-service communication.",
-		Description:         "Railway private network endpoint. Connects a service to a private network, enabling internal service-to-service communication.",
+		MarkdownDescription: "Railway private network endpoint: a service's address on its environment's private network. Railway creates the endpoint when the service deploys; this resource adopts it and can rename its `dns_name`. Destroying it only removes it from state.",
+		Description:         "Railway private network endpoint: a service's address on its environment's private network. Railway creates the endpoint when the service deploys; this resource adopts it and can rename its `dns_name`. Destroying it only removes it from state.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				MarkdownDescription: "Identifier of the private network endpoint (publicId).",
@@ -93,8 +94,9 @@ func (r *PrivateNetworkEndpointResource) Schema(ctx context.Context, req resourc
 				},
 			},
 			"service_name": schema.StringAttribute{
-				MarkdownDescription: "Name of the service. Required for creation (used in the create API input), but not needed for import since it is not returned by the API.",
-				Description:         "Name of the service. Required for creation (used in the create API input), but not needed for import since it is not returned by the API.",
+				MarkdownDescription: "Not used since v0.12.0: Railway creates the endpoint itself, so there is no create input to send it in. Kept so existing configurations still plan.",
+				Description:         "Not used since v0.12.0: Railway creates the endpoint itself, so there is no create input to send it in. Kept so existing configurations still plan.",
+				DeprecationMessage:  "service_name is ignored since v0.12.0 and will be removed in a later major release.",
 				Optional:            true,
 				Computed:            true,
 				PlanModifiers: []planmodifier.String{
@@ -120,10 +122,9 @@ func (r *PrivateNetworkEndpointResource) Schema(ctx context.Context, req resourc
 				},
 			},
 			"tags": schema.ListAttribute{
-				MarkdownDescription: "Tags associated with the private network endpoint.",
-				Description:         "Tags associated with the private network endpoint.",
+				MarkdownDescription: "Tags Railway reports for the endpoint. Read-only since v0.12.0: Railway's API can no longer set them.",
+				Description:         "Tags Railway reports for the endpoint. Read-only since v0.12.0: Railway's API can no longer set them.",
 				ElementType:         types.StringType,
-				Optional:            true,
 				Computed:            true,
 				PlanModifiers: []planmodifier.List{
 					listplanmodifier.UseStateForUnknown(),
@@ -146,6 +147,11 @@ func (r *PrivateNetworkEndpointResource) Configure(ctx context.Context, req reso
 	r.client = data.Client
 }
 
+// Create adopts the endpoint Railway gives a deployed service on the
+// environment's private network, then renames it if dns_name is set.
+// Railway removed privateNetworkEndpointCreateOrGet and
+// privateNetworkEndpointDelete from its public API in the second half of
+// 2026; endpoints now appear when the service deploys.
 func (r *PrivateNetworkEndpointResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var data *PrivateNetworkEndpointResourceModel
 
@@ -155,122 +161,73 @@ func (r *PrivateNetworkEndpointResource) Create(ctx context.Context, req resourc
 		return
 	}
 
-	var tags []string
-	if !data.Tags.IsNull() && !data.Tags.IsUnknown() {
-		resp.Diagnostics.Append(data.Tags.ElementsAs(ctx, &tags, false)...)
-		if resp.Diagnostics.HasError() {
-			return
-		}
-	} else {
-		tags = []string{}
-	}
-
-	// Capture the planned dns_name before overwriting with API response
 	planDnsName := data.DnsName
 
-	input := PrivateNetworkEndpointCreateOrGetInput{
-		EnvironmentId:    data.EnvironmentId.ValueString(),
-		PrivateNetworkId: data.PrivateNetworkId.ValueString(),
-		ServiceId:        data.ServiceId.ValueString(),
-		ServiceName:      data.ServiceName.ValueString(),
-		Tags:             tags,
-	}
-
-	response, err := createOrGetPrivateNetworkEndpoint(ctx, *r.client, input)
-
-	if err != nil {
-		resp.Diagnostics.AddError("Client Error", fmt.Sprintf("Unable to create private network endpoint (service_id=%s, environment_id=%s, private_network_id=%s), got error: %s", data.ServiceId.ValueString(), data.EnvironmentId.ValueString(), data.PrivateNetworkId.ValueString(), err))
-		return
-	}
-
-	tflog.Debug(ctx, "created a private network endpoint")
-
-	endpoint := response.PrivateNetworkEndpointCreateOrGet
-
-	data.Id = types.StringValue(endpoint.PublicId)
-	data.DnsName = types.StringValue(endpoint.DnsName)
-
-	ipList, diags := types.ListValueFrom(ctx, types.StringType, endpoint.PrivateIps)
-	resp.Diagnostics.Append(diags...)
-
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	data.PrivateIps = ipList
-
-	tagList, diags := types.ListValueFrom(ctx, types.StringType, endpoint.Tags)
-	resp.Diagnostics.Append(diags...)
-
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	data.Tags = tagList
-
-	// Save state immediately so Terraform tracks this resource.
-	// If the rename or consistency wait fails, the resource will be tainted
-	// and scheduled for destroy+recreate on the next apply.
-	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
-
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	// If dns_name was specified in config and differs from the default, rename it
-	if !planDnsName.IsNull() && !planDnsName.IsUnknown() {
-		if planDnsName.ValueString() != endpoint.DnsName {
-			_, err := renamePrivateNetworkEndpoint(ctx, *r.client, planDnsName.ValueString(), data.Id.ValueString(), data.PrivateNetworkId.ValueString())
-
-			if err != nil {
-				resp.Diagnostics.AddError("Client Error", fmt.Sprintf("Unable to rename private network endpoint (service_id=%s, environment_id=%s, private_network_id=%s), got error: %s", data.ServiceId.ValueString(), data.EnvironmentId.ValueString(), data.PrivateNetworkId.ValueString(), err))
-				return
-			}
-
-			data.DnsName = planDnsName
-
-			tflog.Debug(ctx, "renamed private network endpoint")
-		}
-	}
-
-	// Consistency waiter: poll the GET endpoint until it returns valid data
-	// on 2 consecutive reads. This ensures Terraform's post-create refresh
-	// hits a warm, consistent GET and won't produce "plan not empty."
-	// Following the AWS/GCP/Azure pattern: retries belong in Create, not Read.
-	createTimeout, diags := data.Timeouts.Create(ctx, 2*time.Minute)
+	createTimeout, diags := data.Timeouts.Create(ctx, 5*time.Minute)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
+	// Wait for Railway to provision the endpoint (it does so when the service
+	// deploys), and for two consecutive reads to agree, so the post-apply
+	// refresh sees a warm, consistent GET.
+	var endpoint getPrivateNetworkEndpointPrivateNetworkEndpoint
 	consecutiveSuccesses := 0
 	waitErr := retry.RetryContext(ctx, createTimeout, func() *retry.RetryError {
 		readResp, readErr := getPrivateNetworkEndpoint(ctx, *r.client, data.EnvironmentId.ValueString(), data.PrivateNetworkId.ValueString(), data.ServiceId.ValueString())
-
-		if readErr != nil {
+		if readErr != nil && !isNotFound(readErr) {
 			consecutiveSuccesses = 0
 			return retry.RetryableError(fmt.Errorf("GET endpoint returned error: %w", readErr))
 		}
-
-		if readResp.PrivateNetworkEndpoint.PublicId == "" {
+		if readErr != nil || readResp.PrivateNetworkEndpoint.PublicId == "" {
 			consecutiveSuccesses = 0
-			return retry.RetryableError(fmt.Errorf("GET endpoint returned empty data, still propagating"))
+			return retry.RetryableError(errors.New("no private network endpoint for this service yet: Railway creates it once the service has deployed"))
 		}
-
+		endpoint = readResp.PrivateNetworkEndpoint
 		consecutiveSuccesses++
 		if consecutiveSuccesses < 2 {
 			return retry.RetryableError(fmt.Errorf("need %d more consecutive successful reads", 2-consecutiveSuccesses))
 		}
-
 		return nil
 	})
-
 	if waitErr != nil {
-		tflog.Warn(ctx, "GET endpoint did not stabilize within timeout — state was saved from the create mutation response, proceeding", map[string]interface{}{
-			"error": waitErr.Error(),
-		})
-	} else {
-		tflog.Trace(ctx, "GET endpoint confirmed consistent after create")
+		resp.Diagnostics.AddError("Private network endpoint not available",
+			fmt.Sprintf("Railway creates a service's private network endpoint itself, when the service deploys; the API can no longer create one. "+
+				"No endpoint appeared for service_id=%s in environment_id=%s on private_network_id=%s within the create timeout: %s",
+				data.ServiceId.ValueString(), data.EnvironmentId.ValueString(), data.PrivateNetworkId.ValueString(), waitErr))
+		return
+	}
+
+	data.Id = types.StringValue(endpoint.PublicId)
+	data.DnsName = types.StringValue(endpoint.DnsName)
+	ipList, diags := types.ListValueFrom(ctx, types.StringType, endpoint.PrivateIps)
+	resp.Diagnostics.Append(diags...)
+	tagList, diags := types.ListValueFrom(ctx, types.StringType, endpoint.Tags)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	data.PrivateIps = ipList
+	data.Tags = tagList
+	if data.ServiceName.IsUnknown() {
+		data.ServiceName = types.StringNull()
+	}
+
+	// Save state before the rename so a failed rename leaves a tracked resource.
+	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if !planDnsName.IsNull() && !planDnsName.IsUnknown() && planDnsName.ValueString() != endpoint.DnsName {
+		_, err := renamePrivateNetworkEndpoint(ctx, *r.client, planDnsName.ValueString(), data.Id.ValueString(), data.PrivateNetworkId.ValueString())
+		if err != nil {
+			resp.Diagnostics.AddError("Client Error", fmt.Sprintf("Unable to rename private network endpoint (service_id=%s, environment_id=%s, private_network_id=%s), got error: %s", data.ServiceId.ValueString(), data.EnvironmentId.ValueString(), data.PrivateNetworkId.ValueString(), err))
+			return
+		}
+		data.DnsName = planDnsName
+		tflog.Debug(ctx, "renamed private network endpoint")
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -451,6 +408,8 @@ func (r *PrivateNetworkEndpointResource) Update(ctx context.Context, req resourc
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
+// Delete only forgets the endpoint: Railway owns its lifecycle and the API
+// has no delete mutation. The endpoint goes when the service is deleted.
 func (r *PrivateNetworkEndpointResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var data *PrivateNetworkEndpointResourceModel
 
@@ -460,14 +419,13 @@ func (r *PrivateNetworkEndpointResource) Delete(ctx context.Context, req resourc
 		return
 	}
 
-	_, err := deletePrivateNetworkEndpoint(ctx, *r.client, data.Id.ValueString())
-
-	if err != nil && !isNotFoundOrGone(err) {
-		resp.Diagnostics.AddError("Client Error", fmt.Sprintf("Unable to delete private network endpoint, got error: %s", err))
-		return
-	}
-
-	tflog.Debug(ctx, "deleted a private network endpoint")
+	resp.Diagnostics.AddWarning(
+		"Private network endpoint left in place on Railway",
+		fmt.Sprintf("Railway manages private network endpoints itself and its API cannot delete one. "+
+			"Endpoint %s (service_id=%s) was removed from state only; it stays until the service is deleted.",
+			data.Id.ValueString(), data.ServiceId.ValueString()),
+	)
+	tflog.Info(ctx, "private network endpoint removed from state only; Railway has no delete mutation")
 }
 
 func (r *PrivateNetworkEndpointResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

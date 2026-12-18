@@ -2,7 +2,7 @@
 
 An [OpenTofu](https://opentofu.org) provider for managing [Railway](https://railway.app) infrastructure as code. Also compatible with [Terraform](https://www.terraform.io).
 
-17 resources, 3 data sources, full import support.
+23 resources, 3 data sources, full import support.
 
 ## Quick Start
 
@@ -11,7 +11,7 @@ terraform {
   required_providers {
     railway = {
       source  = "jamesprnich/railway"
-      version = "~> 0.11.0"
+      version = "~> 0.12.0"
     }
   }
 }
@@ -52,11 +52,12 @@ Full documentation with guides, resource references, and examples:
 | `railway_volume_backup_schedule` | Automatic backup schedule for a volume instance |
 | `railway_service_domain` | Auto-generated `.up.railway.app` domain |
 | `railway_custom_domain` | Custom domain with DNS verification |
+| `railway_edge_rules` | Edge Rules: allow, block, challenge or redirect requests by header, host, path or client IP (see the Origin Lock guide) |
 | `railway_tcp_proxy` | TCP proxy for non-HTTP services |
 | `railway_deployment_trigger` | Auto-deploy from GitHub/GitLab on push |
 | `railway_egress_gateway` | Static egress IP for external service allowlisting |
-| `railway_private_network` | Private network for internal service-to-service communication |
-| `railway_private_network_endpoint` | Connects a service to a private network with DNS name |
+| `railway_private_network` | Adopts the environment's private network (Railway provides one, named `railway`) |
+| `railway_private_network_endpoint` | Adopts a service's private network endpoint and its DNS name |
 | `railway_project_token` | Project-scoped deploy token for CI/CD (sensitive) |
 | `railway_trusted_domain` | Workspace-level trusted domain for SSO |
 | `railway_notification_rule` | Notification rule (webhook, Slack, email) — replaces `railway_webhook` |

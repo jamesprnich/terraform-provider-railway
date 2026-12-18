@@ -101,7 +101,12 @@ func testAccCheckServiceDisappears(resourceName string) resource.TestCheckFunc {
 			return fmt.Errorf("resource not found in state: %s", resourceName)
 		}
 		client := testAccNewClient()
-		_, err := deleteService(context.Background(), client, rs.Primary.ID, nil)
+		// A project token may only delete a service within its environment.
+		var envId *string
+		if v := rs.Primary.Attributes["environment_id"]; v != "" {
+			envId = &v
+		}
+		_, err := deleteService(context.Background(), client, rs.Primary.ID, envId)
 		return err
 	}
 }
@@ -311,34 +316,6 @@ func testAccCheckDeploymentTriggerDisappears(resourceName string) resource.TestC
 		client := testAccNewClient()
 		_, err := deleteDeploymentTrigger(context.Background(), client, rs.Primary.ID)
 		return err
-	}
-}
-
-// testAccCheckPrivateNetworkDisappears deletes private networks for the environment externally via the API.
-func testAccCheckPrivateNetworkDisappears(resourceName string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[resourceName]
-		if !ok {
-			return fmt.Errorf("resource not found in state: %s", resourceName)
-		}
-		client := testAccNewClient()
-		ctx := context.Background()
-		envId := rs.Primary.Attributes["environment_id"]
-		_, err := deletePrivateNetworksForEnvironment(ctx, client, envId)
-		if err != nil {
-			return err
-		}
-		// Poll until private networks are confirmed gone
-		return testAccWaitUntilGone(func() error {
-			response, err := getPrivateNetworks(ctx, client, envId)
-			if err != nil {
-				return err
-			}
-			if len(response.PrivateNetworks) > 0 {
-				return nil // still exists
-			}
-			return &NotFoundError{ResourceType: "private network", Id: rs.Primary.ID}
-		})
 	}
 }
 
@@ -703,58 +680,28 @@ func testAccCheckEgressGatewayDestroy(s *terraform.State) error {
 	return nil
 }
 
-// testAccCheckPrivateNetworkDestroy verifies all railway_private_network resources have been deleted.
-func testAccCheckPrivateNetworkDestroy(s *terraform.State) error {
+// testAccCheckPrivateNetworkStillExists verifies destroy left each
+// railway_private_network on Railway: Railway owns the network, so destroy
+// only removes it from state.
+func testAccCheckPrivateNetworkStillExists(s *terraform.State) error {
 	client := testAccNewClient()
 	ctx := context.Background()
 	for _, rs := range s.RootModule().Resources {
 		if rs.Type != "railway_private_network" {
 			continue
 		}
-		environmentId := rs.Primary.Attributes["environment_id"]
-		response, err := getPrivateNetworks(ctx, client, environmentId)
-		if isNotFound(err) {
-			continue // parent environment is gone, so network is gone
-		}
+		response, err := getPrivateNetworks(ctx, client, rs.Primary.Attributes["environment_id"])
 		if err != nil {
 			return err
 		}
+		found := false
 		for _, network := range response.PrivateNetworks {
 			if network.PublicId == rs.Primary.ID {
-				return fmt.Errorf("railway_private_network %s still exists after destroy", rs.Primary.ID)
+				found = true
 			}
 		}
-	}
-	return nil
-}
-
-// testAccCheckPrivateNetworkEndpointDestroy verifies all railway_private_network_endpoint resources have been deleted.
-// Railway's getPrivateNetworkEndpoint returns stale data for 30+ seconds after deletion (no list endpoint exists),
-// so we verify via the parent private network — if the network is gone, the endpoint is implicitly gone.
-func testAccCheckPrivateNetworkEndpointDestroy(s *terraform.State) error {
-	client := testAccNewClient()
-	ctx := context.Background()
-	for _, rs := range s.RootModule().Resources {
-		if rs.Type != "railway_private_network_endpoint" {
-			continue
-		}
-		environmentId := rs.Primary.Attributes["environment_id"]
-		// Verify via the parent private network being gone from the environment's network list
-		err := testAccWaitUntilGone(func() error {
-			response, err := getPrivateNetworks(ctx, client, environmentId)
-			if isNotFound(err) {
-				return &NotFoundError{ResourceType: "private network endpoint", Id: rs.Primary.ID}
-			}
-			if err != nil {
-				return err
-			}
-			if len(response.PrivateNetworks) == 0 {
-				return &NotFoundError{ResourceType: "private network endpoint", Id: rs.Primary.ID}
-			}
-			return nil // networks still exist, keep waiting
-		})
-		if err != nil {
-			return fmt.Errorf("railway_private_network_endpoint %s: parent private network still exists after destroy", rs.Primary.ID)
+		if !found {
+			return fmt.Errorf("railway_private_network %s is gone after destroy; destroy should only remove it from state", rs.Primary.ID)
 		}
 	}
 	return nil

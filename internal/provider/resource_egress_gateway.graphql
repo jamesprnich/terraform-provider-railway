@@ -21,6 +21,7 @@ mutation createEgressGateway(
   }
 }
 
+# @genqlient(for: "EgressGatewayServiceTargetInput.allEnvironments", omitempty: true, pointer: true)
 mutation clearEgressGateways(
   $input: EgressGatewayServiceTargetInput!
 ) {

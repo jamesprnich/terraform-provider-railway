@@ -17,6 +17,7 @@ import (
 // bucketDelete API, so the resource's Delete is a state-only no-op; the bucket itself
 // is removed when the parent project is destroyed at the end of the run.
 func TestAccBucketResourceDefault(t *testing.T) {
+	testAccSkipIfProjectScoped(t, "Railway refuses bucketCreate to a project token (Bad Access)")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,

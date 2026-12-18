@@ -186,6 +186,7 @@ func (p *RailwayProvider) Resources(ctx context.Context) []func() resource.Resou
 		NewBucketResource,
 		NewSshPublicKeyResource,
 		NewProjectMemberResource,
+		NewEdgeRulesResource,
 	}
 }
 

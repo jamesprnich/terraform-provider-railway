@@ -46,8 +46,8 @@ func (r *PrivateNetworkResource) Metadata(ctx context.Context, req resource.Meta
 func (r *PrivateNetworkResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Version:             1,
-		MarkdownDescription: "Railway private network. Creates a private network in a specific environment for internal service-to-service communication.",
-		Description:         "Railway private network. Creates a private network in a specific environment for internal service-to-service communication.",
+		MarkdownDescription: "Railway private network. Railway provides one private network per environment (named `railway`); this resource adopts it by name so other resources can reference it. Destroying it only removes it from state.",
+		Description:         "Railway private network. Railway provides one private network per environment (named `railway`); this resource adopts it by name so other resources can reference it. Destroying it only removes it from state.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				MarkdownDescription: "Identifier of the private network (publicId).",
@@ -106,10 +106,9 @@ func (r *PrivateNetworkResource) Schema(ctx context.Context, req resource.Schema
 				},
 			},
 			"tags": schema.ListAttribute{
-				MarkdownDescription: "Tags associated with the private network.",
-				Description:         "Tags associated with the private network.",
+				MarkdownDescription: "Tags Railway reports for the private network. Read-only since v0.12.0: Railway's API can no longer set them.",
+				Description:         "Tags Railway reports for the private network. Read-only since v0.12.0: Railway's API can no longer set them.",
 				ElementType:         types.StringType,
-				Optional:            true,
 				Computed:            true,
 			},
 		},
@@ -125,6 +124,11 @@ func (r *PrivateNetworkResource) Configure(ctx context.Context, req resource.Con
 	r.client = data.Client
 }
 
+// Create adopts the private network Railway already provides in the
+// environment. Railway removed the privateNetworkCreateOrGet and
+// privateNetworksForEnvironmentDelete mutations from its public API in the
+// second half of 2026: every environment now gets its network automatically
+// (named "railway"), and the API can only read it.
 func (r *PrivateNetworkResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var data *PrivateNetworkResourceModel
 
@@ -134,49 +138,34 @@ func (r *PrivateNetworkResource) Create(ctx context.Context, req resource.Create
 		return
 	}
 
-	var tags []string
-	if !data.Tags.IsNull() && !data.Tags.IsUnknown() {
-		resp.Diagnostics.Append(data.Tags.ElementsAs(ctx, &tags, false)...)
-		if resp.Diagnostics.HasError() {
+	response, err := getPrivateNetworks(ctx, *r.client, data.EnvironmentId.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Client Error", fmt.Sprintf("Unable to list private networks (environment_id=%s), got error: %s", data.EnvironmentId.ValueString(), err))
+		return
+	}
+
+	var names []string
+	for _, network := range response.PrivateNetworks {
+		names = append(names, network.Name)
+		if network.Name != data.Name.ValueString() {
+			continue
+		}
+		data.Id = types.StringValue(network.PublicId)
+		if err := r.readPrivateNetworkState(ctx, data); err != nil {
+			resp.Diagnostics.AddError("Client Error", fmt.Sprintf("Unable to read private network %q after adopting it, got error: %s", data.Name.ValueString(), err))
 			return
 		}
-	} else {
-		tags = []string{}
-	}
-
-	input := PrivateNetworkCreateOrGetInput{
-		EnvironmentId: data.EnvironmentId.ValueString(),
-		Name:          data.Name.ValueString(),
-		ProjectId:     data.ProjectId.ValueString(),
-		Tags:          tags,
-	}
-
-	response, err := createOrGetPrivateNetwork(ctx, *r.client, input)
-
-	if err != nil {
-		resp.Diagnostics.AddError("Client Error", fmt.Sprintf("Unable to create private network %q (environment_id=%s), got error: %s", data.Name.ValueString(), data.EnvironmentId.ValueString(), err))
+		tflog.Debug(ctx, "adopted the environment's existing private network")
+		resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 		return
 	}
 
-	tflog.Debug(ctx, "created a private network")
-
-	network := response.PrivateNetworkCreateOrGet
-
-	data.Id = types.StringValue(network.PublicId)
-	data.DnsName = types.StringValue(network.DnsName)
-	data.NetworkId = types.Int64Value(network.NetworkId)
-	data.Name = types.StringValue(network.Name)
-
-	tagList, diags := types.ListValueFrom(ctx, types.StringType, network.Tags)
-	resp.Diagnostics.Append(diags...)
-
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	data.Tags = tagList
-
-	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
+	resp.Diagnostics.AddError(
+		"Private network not found",
+		fmt.Sprintf("Railway no longer lets the API create private networks: it provides one per environment itself. "+
+			"Environment %s has no private network named %q (it has: %s). Set name to one of those.",
+			data.EnvironmentId.ValueString(), data.Name.ValueString(), strings.Join(names, ", ")),
+	)
 }
 
 func (r *PrivateNetworkResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -202,9 +191,10 @@ func (r *PrivateNetworkResource) Read(ctx context.Context, req resource.ReadRequ
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
+// Update has nothing to send: every configurable attribute forces
+// replacement, and Railway has no mutation to change a network. It re-reads
+// so state matches Railway.
 func (r *PrivateNetworkResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	// The API is create-or-get; name changes require destroy/recreate (RequiresReplace).
-	// Tags-only changes re-call createOrGet which is idempotent.
 	var data *PrivateNetworkResourceModel
 
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
@@ -213,51 +203,16 @@ func (r *PrivateNetworkResource) Update(ctx context.Context, req resource.Update
 		return
 	}
 
-	var tags []string
-	if !data.Tags.IsNull() && !data.Tags.IsUnknown() {
-		resp.Diagnostics.Append(data.Tags.ElementsAs(ctx, &tags, false)...)
-		if resp.Diagnostics.HasError() {
-			return
-		}
-	} else {
-		tags = []string{}
-	}
-
-	input := PrivateNetworkCreateOrGetInput{
-		EnvironmentId: data.EnvironmentId.ValueString(),
-		Name:          data.Name.ValueString(),
-		ProjectId:     data.ProjectId.ValueString(),
-		Tags:          tags,
-	}
-
-	response, err := createOrGetPrivateNetwork(ctx, *r.client, input)
-
-	if err != nil {
-		resp.Diagnostics.AddError("Client Error", fmt.Sprintf("Unable to update private network, got error: %s", err))
+	if err := r.readPrivateNetworkState(ctx, data); err != nil {
+		resp.Diagnostics.AddError("Client Error", fmt.Sprintf("Unable to read private network, got error: %s", err))
 		return
 	}
-
-	tflog.Debug(ctx, "updated private network")
-
-	network := response.PrivateNetworkCreateOrGet
-
-	data.Id = types.StringValue(network.PublicId)
-	data.DnsName = types.StringValue(network.DnsName)
-	data.NetworkId = types.Int64Value(network.NetworkId)
-	data.Name = types.StringValue(network.Name)
-
-	tagList, diags := types.ListValueFrom(ctx, types.StringType, network.Tags)
-	resp.Diagnostics.Append(diags...)
-
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	data.Tags = tagList
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
+// Delete only forgets the network. Railway owns its lifecycle now and the
+// API has no delete mutation; the network goes when its environment goes.
 func (r *PrivateNetworkResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var data *PrivateNetworkResourceModel
 
@@ -267,30 +222,13 @@ func (r *PrivateNetworkResource) Delete(ctx context.Context, req resource.Delete
 		return
 	}
 
-	// WARNING: The Railway API only supports bulk deletion of all private networks
-	// in an environment (privateNetworksForEnvironmentDelete). There is no mutation
-	// to delete a single network. If multiple networks exist in the same environment,
-	// destroying one will destroy all of them.
 	resp.Diagnostics.AddWarning(
-		"Railway API deletes ALL private networks in the environment",
-		fmt.Sprintf(
-			"The Railway API does not support deleting a single private network. "+
-				"Destroying private network %q (id=%s) will delete ALL private networks "+
-				"in environment %s, not just this one. If you have other private networks "+
-				"in this environment, they will also be deleted.",
-			data.Name.ValueString(), data.Id.ValueString(), data.EnvironmentId.ValueString(),
-		),
+		"Private network left in place on Railway",
+		fmt.Sprintf("Railway manages private networks itself and its API cannot delete one. "+
+			"Private network %q (id=%s) was removed from state only; it stays in environment %s until the environment is deleted.",
+			data.Name.ValueString(), data.Id.ValueString(), data.EnvironmentId.ValueString()),
 	)
-	tflog.Warn(ctx, "Railway API deletes ALL private networks in the environment, not just this one")
-
-	_, err := deletePrivateNetworksForEnvironment(ctx, *r.client, data.EnvironmentId.ValueString())
-
-	if err != nil && !isNotFoundOrGone(err) {
-		resp.Diagnostics.AddError("Client Error", fmt.Sprintf("Unable to delete private networks, got error: %s", err))
-		return
-	}
-
-	tflog.Debug(ctx, "deleted private networks for environment")
+	tflog.Info(ctx, "private network removed from state only; Railway has no delete mutation")
 }
 
 func (r *PrivateNetworkResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

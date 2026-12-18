@@ -30,6 +30,7 @@ data "railway_project" "test" {
 }
 
 func TestAccProjectDataSource_byName(t *testing.T) {
+	testAccSkipIfProjectScoped(t, "looks the project up by listing projects; Railway refuses projects to a project token (Not Authorized)")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,

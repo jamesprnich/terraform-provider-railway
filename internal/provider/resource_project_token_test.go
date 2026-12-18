@@ -11,6 +11,7 @@ import (
 // Acceptance test — runs within the per-run fixture project. The token is project-scoped
 // and is cleaned up automatically when the fixture project is deleted at the end of the run.
 func TestAccProjectTokenResourceDefault(t *testing.T) {
+	testAccSkipIfProjectScoped(t, "Railway refuses projectTokenCreate to a project token (Not Authorized)")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,

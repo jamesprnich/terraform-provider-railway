@@ -75,6 +75,7 @@ func testAccCheckEnvironmentCommittedNotStaged(projectAttr, envAttr string) reso
 // second step and asserts that prd is untouched. The implicit teardown at
 // the end of resource.Test destroys the project entirely.
 func TestAccLifecycle_forkTopology(t *testing.T) {
+	testAccSkipIfProjectScoped(t, "creates and deletes its own Railway project")
 	// Each run gets its own randomly-suffixed project name so parallel runs
 	// or crashed prior runs do not collide.
 	projectName := "tf-acc-fork-" + acctest.RandString(6)
@@ -169,6 +170,7 @@ func TestAccLifecycle_forkTopology(t *testing.T) {
 // environment without source_environment_id fail at plan time — not silently
 // at apply. Runs only a plan (ExpectError on step 1), so no live mutations.
 func TestAccLifecycle_strictModeRejectsMissingScope(t *testing.T) {
+	testAccSkipIfProjectScoped(t, "creates and deletes its own Railway project")
 	projectName := "tf-acc-strict-" + acctest.RandString(6)
 
 	t.Run("service_without_environment_id", func(t *testing.T) {
@@ -223,6 +225,7 @@ resource "railway_environment" "bad" {
 // behaviour where a service can be created without environment_id and an
 // environment can be created without being a fork.
 func TestAccLifecycle_permissiveModeAllowsUnscoped(t *testing.T) {
+	testAccSkipIfProjectScoped(t, "creates and deletes its own Railway project")
 	projectName := "tf-acc-permissive-" + acctest.RandString(6)
 
 	resource.Test(t, resource.TestCase{

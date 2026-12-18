@@ -19,6 +19,7 @@ func TestAllResourcesHaveSchemas(t *testing.T) {
 		factory func() fwresource.Resource
 	}{
 		{"railway_project", NewProjectResource},
+		{"railway_edge_rules", NewEdgeRulesResource},
 		{"railway_environment", NewEnvironmentResource},
 		{"railway_service", NewServiceResource},
 		{"railway_service_instance", NewServiceInstanceResource},

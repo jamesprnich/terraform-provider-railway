@@ -269,7 +269,7 @@ func (r *ServiceResource) Create(ctx context.Context, req resource.CreateRequest
 		if envsErr == nil {
 			for _, edge := range envsResp.Environments.Edges {
 				if edge.Node.Id == envId {
-					if edge.Node.SourceEnvironment.Id == "" {
+					if edge.Node.SourceEnvironment.Id == "" && !testOnlyNonForkEnvAllowed(data.ProjectId.ValueString(), envId) {
 						resp.Diagnostics.AddAttributeError(
 							path.Root("environment_id"),
 							"environment_id must reference a fork environment under strict env-scoping",

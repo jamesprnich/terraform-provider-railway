@@ -17,6 +17,7 @@ import (
 // =============================================================================
 
 func TestAccEnvironmentResource_asFork(t *testing.T) {
+	testAccSkipIfProjectScoped(t, "creates an environment; Railway refuses environmentCreate to a project token (Not Authorized)")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -72,6 +73,7 @@ resource "railway_environment" "test" {
 // mode lets you create a non-fork environment (pre-v0.11.0 behaviour). Also
 // verifies source_environment_id is null in state when unset.
 func TestAccEnvironmentResource_permissiveNonFork(t *testing.T) {
+	testAccSkipIfProjectScoped(t, "creates an environment; Railway refuses environmentCreate to a project token (Not Authorized)")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -98,6 +100,7 @@ resource "railway_environment" "test" {
 }
 
 func TestAccEnvironmentResource_disappears(t *testing.T) {
+	testAccSkipIfProjectScoped(t, "creates an environment; Railway refuses environmentCreate to a project token (Not Authorized)")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
