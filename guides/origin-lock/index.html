@@ -466,10 +466,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#2-declare-the-custom-domain-and-the-rule" class="md-nav__link">
+  <a href="#2-declare-the-custom-domain-and-the-rules" class="md-nav__link">
     <span class="md-ellipsis">
       
-        2. Declare the custom domain and the rule
+        2. Declare the custom domain and the rules
       
     </span>
   </a>
@@ -477,10 +477,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#3-remove-the-uprailwayapp-domain" class="md-nav__link">
+  <a href="#3-check-the-lock" class="md-nav__link">
     <span class="md-ellipsis">
       
-        3. Remove the *.up.railway.app domain
+        3. Check the lock
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-remove-the-uprailwayapp-domain" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Remove the *.up.railway.app domain
       
     </span>
   </a>
@@ -1377,10 +1388,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#2-declare-the-custom-domain-and-the-rule" class="md-nav__link">
+  <a href="#2-declare-the-custom-domain-and-the-rules" class="md-nav__link">
     <span class="md-ellipsis">
       
-        2. Declare the custom domain and the rule
+        2. Declare the custom domain and the rules
       
     </span>
   </a>
@@ -1388,10 +1399,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#3-remove-the-uprailwayapp-domain" class="md-nav__link">
+  <a href="#3-check-the-lock" class="md-nav__link">
     <span class="md-ellipsis">
       
-        3. Remove the *.up.railway.app domain
+        3. Check the lock
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-remove-the-uprailwayapp-domain" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Remove the *.up.railway.app domain
       
     </span>
   </a>
@@ -1419,10 +1441,10 @@
 
 
 <h1 id="origin-lock-guide">Origin Lock Guide<a class="headerlink" href="#origin-lock-guide" title="Permanent link">&para;</a></h1>
-<p>An origin lock makes a Railway service answer only requests that came through your CDN (for example Cloudflare). The CDN adds a secret header to every request it forwards, and a Railway Edge Rule refuses any request without it. Removing the service's <code>*.up.railway.app</code> domain closes the other way in.</p>
+<p>An origin lock makes a Railway service answer only requests that came through your CDN (for example Cloudflare). The CDN adds a secret header to every request it forwards, and two Railway Edge Rules allow requests that carry it and refuse every other request. Removing the service's <code>*.up.railway.app</code> domain closes the other way in.</p>
 <h2 id="1-add-the-secret-header-at-your-cdn">1. Add the secret header at your CDN<a class="headerlink" href="#1-add-the-secret-header-at-your-cdn" title="Permanent link">&para;</a></h2>
 <p>Configure your CDN to add a header, for example <code>X-Origin-Lock: &lt;secret&gt;</code>, to every request it sends to the origin. Keep the secret in a secret store and pass it to OpenTofu as a sensitive variable.</p>
-<h2 id="2-declare-the-custom-domain-and-the-rule">2. Declare the custom domain and the rule<a class="headerlink" href="#2-declare-the-custom-domain-and-the-rule" title="Permanent link">&para;</a></h2>
+<h2 id="2-declare-the-custom-domain-and-the-rules">2. Declare the custom domain and the rules<a class="headerlink" href="#2-declare-the-custom-domain-and-the-rules" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kr">variable</span><span class="w"> </span><span class="nv">"origin_lock_secret"</span><span class="w"> </span><span class="p">{</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="na">type</span><span class="w">      </span><span class="o">=</span><span class="w"> </span><span class="kt">string</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span><span class="na">sensitive</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="no">true</span>
@@ -1439,34 +1461,48 @@
 <a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="w">  </span><span class="na">environment_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">var.environment_id</span>
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="w">  </span><span class="na">depends_on</span><span class="w">     </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="nv">railway_custom_domain.web</span><span class="p">]</span>
 <a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>
-<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="w">  </span><span class="na">rules</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[{</span>
-<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="w">    </span><span class="na">description</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Origin lock"</span>
-<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="w">    </span><span class="na">priority</span><span class="w">    </span><span class="o">=</span><span class="w"> </span><span class="m">1</span>
-<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="w">    </span><span class="na">match</span><span class="w">       </span><span class="o">=</span><span class="w"> </span><span class="s2">"none"</span>
-<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a><span class="w">    </span><span class="na">conditions</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[{</span>
-<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a><span class="w">      </span><span class="na">attribute</span><span class="w">       </span><span class="o">=</span><span class="w"> </span><span class="s2">"header"</span>
-<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a><span class="w">      </span><span class="na">header_name</span><span class="w">     </span><span class="o">=</span><span class="w"> </span><span class="s2">"x-origin-lock"</span>
-<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a><span class="w">      </span><span class="na">operator</span><span class="w">        </span><span class="o">=</span><span class="w"> </span><span class="s2">"eq"</span>
-<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a><span class="w">      </span><span class="na">sensitive_value</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">var.origin_lock_secret</span>
-<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a><span class="w">    </span><span class="p">}]</span>
-<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a><span class="w">    </span><span class="na">action</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"block"</span>
-<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a><span class="w">  </span><span class="p">}]</span>
-<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a><span class="p">}</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="w">  </span><span class="na">rules</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span>
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="w">    </span><span class="p">{</span>
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="w">      </span><span class="na">description</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Allow requests from the CDN"</span>
+<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="w">      </span><span class="na">priority</span><span class="w">    </span><span class="o">=</span><span class="w"> </span><span class="m">1</span>
+<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a><span class="w">      </span><span class="na">conditions</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[{</span>
+<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a><span class="w">        </span><span class="na">attribute</span><span class="w">       </span><span class="o">=</span><span class="w"> </span><span class="s2">"header"</span>
+<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a><span class="w">        </span><span class="na">header_name</span><span class="w">     </span><span class="o">=</span><span class="w"> </span><span class="s2">"x-origin-lock"</span>
+<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a><span class="w">        </span><span class="na">operator</span><span class="w">        </span><span class="o">=</span><span class="w"> </span><span class="s2">"eq"</span>
+<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a><span class="w">        </span><span class="na">sensitive_value</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">var.origin_lock_secret</span>
+<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a><span class="w">      </span><span class="p">}]</span>
+<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a><span class="w">      </span><span class="na">action</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"allow"</span>
+<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a><span class="w">    </span><span class="p">},</span>
+<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a><span class="w">    </span><span class="p">{</span>
+<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a><span class="w">      </span><span class="na">description</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Block everything else"</span>
+<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a><span class="w">      </span><span class="na">priority</span><span class="w">    </span><span class="o">=</span><span class="w"> </span><span class="m">2</span>
+<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a><span class="w">      </span><span class="na">conditions</span><span class="w">  </span><span class="o">=</span><span class="w"> </span><span class="p">[{</span><span class="w"> </span><span class="na">attribute</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"path", operator = "matches", value = "*"</span><span class="w"> </span><span class="p">}]</span>
+<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a><span class="w">      </span><span class="na">action</span><span class="w">      </span><span class="o">=</span><span class="w"> </span><span class="s2">"block"</span>
+<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a><span class="w">    </span><span class="p">},</span>
+<a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a><span class="w">  </span><span class="p">]</span>
+<a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a><span class="p">}</span>
 </code></pre></div>
 <p>Points to note:</p>
 <ul>
-<li><strong>Use <code>match = "none"</code> with <code>eq</code>.</strong> The rule blocks a request when its header does not equal the secret, including when the header is missing. A <code>neq</code> condition never matches a request that lacks the header, so it would let those requests through.</li>
-<li><strong>Keep the lock first.</strong> Railway runs rules from the lowest <code>priority</code> value up, and an <code>allow</code> rule stops evaluation. Any <code>allow</code> rule with a lower priority value than the lock lets the requests it matches skip the lock. Behind a CDN, <code>client_ip</code> is the CDN's address, not the visitor's, so do not use it to exempt anyone from the lock.</li>
+<li><strong>Use two rules: allow the secret, then block everything.</strong> The first rule allows a request whose header equals the secret, and <code>allow</code> stops evaluation. The second rule matches every path, so it blocks every other request: one with no header, an empty header, a wrong value or the secret in a different case.</li>
+<li><strong>Do not use a single "block unless the header equals the secret" rule.</strong> A rule with <code>match = "none"</code> (or a <code>neq</code> condition) on the header looks equivalent, but it lets requests <strong>without</strong> the header through: Railway does not apply a header condition to a request that does not carry that header, so the rule is skipped and the request reaches your service. Only requests that send a wrong value are blocked. This was observed on Railway in December 2026.</li>
+<li><strong>Put other rules before the allow rule.</strong> Railway runs rules from the lowest <code>priority</code> value up, and <code>allow</code> stops evaluation, so a rule placed after the allow rule never runs for requests from your CDN (and every other request is already blocked). For example, to keep <code>/internal*</code> private even through the CDN, give that block rule a lower <code>priority</code> value than the allow rule. Do not add an <code>allow</code> rule before the lock: it lets the requests it matches skip it. Behind a CDN, <code>client_ip</code> is the CDN's address, not the visitor's, so do not use it to exempt anyone from the lock.</li>
 <li><strong>Use <code>sensitive_value</code>, not <code>value</code>.</strong> OpenTofu then hides the secret in plans and output. It is still stored in plain text in OpenTofu's state, so keep state in an encrypted, access-controlled backend (or use OpenTofu state encryption). Railway also stores it, so anyone who can read the service's settings on Railway can see it.</li>
 <li><strong>Rules made in Railway's dashboard.</strong> Creating <code>railway_edge_rules</code> on a service that already has rules is refused: import them first (<code>tofu import railway_edge_rules.web &lt;service-id&gt;:&lt;environment-id&gt;</code>) so the plan shows what changes. A rule edited on Railway in a way this resource cannot represent is reported as a warning and replaced with your configured rules on the next apply.</li>
 <li><strong>Declare the domain first.</strong> Railway refuses Edge Rules on a service that has no domain routed through its edge. <code>depends_on</code> makes OpenTofu create the domain before the rules, and remove the rules before the domain.</li>
 <li><strong>One <code>railway_edge_rules</code> per service and environment.</strong> Railway replaces the whole ruleset on every change, so two resources would overwrite each other.</li>
-<li><strong>Plan limit.</strong> Railway's plan for the workspace limits the number of rules per service. On the workspace tested (December 2026) the limit was 5; Railway refused a sixth with "6 rules, plan allows 5".</li>
+<li><strong>Plan limit.</strong> Railway's plan for the workspace limits the number of rules per service. On the workspace tested (December 2026) the limit was 5; Railway refused a sixth with "6 rules, plan allows 5". The origin lock uses two of them.</li>
 <li><strong>Rotating the secret</strong> is an in-place update: change the variable and apply. Change the header at the CDN at the same time, because requests with the old value are refused as soon as the apply finishes.</li>
 </ul>
-<h2 id="3-remove-the-uprailwayapp-domain">3. Remove the <code>*.up.railway.app</code> domain<a class="headerlink" href="#3-remove-the-uprailwayapp-domain" title="Permanent link">&para;</a></h2>
+<h2 id="3-check-the-lock">3. Check the lock<a class="headerlink" href="#3-check-the-lock" title="Permanent link">&para;</a></h2>
+<p>After the apply, send requests straight to the service's Railway hostname, not through your CDN:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>curl<span class="w"> </span>-s<span class="w"> </span>-o<span class="w"> </span>/dev/null<span class="w"> </span>-w<span class="w"> </span><span class="s1">'%{http_code}\n'</span><span class="w"> </span>https://&lt;service&gt;.up.railway.app/<span class="w">                              </span><span class="c1"># no header: 403</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>curl<span class="w"> </span>-s<span class="w"> </span>-o<span class="w"> </span>/dev/null<span class="w"> </span>-w<span class="w"> </span><span class="s1">'%{http_code}\n'</span><span class="w"> </span>-H<span class="w"> </span><span class="s1">'x-origin-lock: wrong'</span><span class="w"> </span>https://&lt;service&gt;.up.railway.app/<span class="w">   </span><span class="c1"># wrong value: 403</span>
+</code></pre></div>
+<p>Both must answer 403. Then request the site through your CDN and check it answers normally. <code>TestAccOriginLock_httpRequests</code> runs these checks on Railway, together with an empty header and the correct secret.</p>
+<h2 id="4-remove-the-uprailwayapp-domain">4. Remove the <code>*.up.railway.app</code> domain<a class="headerlink" href="#4-remove-the-uprailwayapp-domain" title="Permanent link">&para;</a></h2>
 <p>A Railway domain is a <code>railway_service_domain</code>. To remove it, delete the resource from your configuration and apply: OpenTofu deletes only that domain. If the domain was created in Railway's dashboard and is not in your state, import it first and then remove it:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>tofu<span class="w"> </span>import<span class="w"> </span>railway_service_domain.web<span class="w"> </span>&lt;service-id&gt;:&lt;environment-name&gt;:&lt;name&gt;.up.railway.app
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>tofu<span class="w"> </span>import<span class="w"> </span>railway_service_domain.web<span class="w"> </span>&lt;service-id&gt;:&lt;environment-name&gt;:&lt;name&gt;.up.railway.app
 </code></pre></div>
 <p>What was tested on Railway (December 2026, <code>TestAccOriginLock_removeRailwayDomain</code>) with a service that has a Railway domain, a custom domain and the origin-lock rule:</p>
 <ul>
