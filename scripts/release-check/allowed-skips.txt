@@ -1,0 +1,15 @@
+# Acceptance tests the release check allows to skip, one per line:
+#   <test name> | <why it cannot run against Railway>
+# Any other skipped acceptance test fails the release check. Remove a line
+# as soon as its test can run.
+
+# Railway's API cannot support these checks; unit tests cover them.
+TestAccPrivateNetworkEndpointResource_import | Railway's privateNetworkEndpoint query is unreliable under load; import is covered by a unit test.
+TestAccPrivateNetworkEndpointResource_disappears | Railway returns null for deleted and existing endpoints alike; covered by a unit test.
+TestAccVolumeResource_disappears | Railway keeps a deleted volume readable, so no drift can be observed; covered by a unit test.
+
+# No acceptance test written yet; unit tests cover these resources.
+TestAccNotificationRuleResourceDefault | Not written yet: notification rules live in the workspace's rule list.
+TestAccSshPublicKeyResourceDefault | Not written yet: SSH keys belong to the workspace or the token's user.
+TestAccTrustedDomainResourceDefault | Not written yet: a trusted domain changes the workspace's sign-in settings.
+TestAccProjectMemberResourceDefault | Not written yet: needs a second, dedicated Railway user.

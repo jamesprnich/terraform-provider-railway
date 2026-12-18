@@ -81,6 +81,10 @@ The provider tracks the Railway GraphQL schema version. To check for schema drif
 ./scripts/check-schema.sh
 ```
 
+## Releasing
+
+See [RELEASING.md](RELEASING.md): a release is published only after the release check passes on the exact commit, and every new resource or behaviour change adds an acceptance test.
+
 ## Documentation
 
 Registry docs live in `docs/resources/` and `docs/data-sources/`. Examples live in `examples/resources/` and `examples/data-sources/`.

@@ -12,7 +12,9 @@ jobs:
   acceptance:
     name: Acceptance Tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Railway credentials; only main and v* tags may use this environment.
+    environment: acceptance-tests
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -35,10 +37,11 @@ jobs:
           RAILWAY_TEST_WORKSPACE_ID: ${{ secrets.RAILWAY_TEST_WORKSPACE_ID }}
           TF_ACC_PROVIDER_NAMESPACE: jamesprnich
           TF_ACC_PROVIDER_HOST: registry.opentofu.org
+          TEST_PATTERN: ${{ inputs.test_pattern }}
         run: |
           export TF_ACC_TERRAFORM_PATH="$(which tofu)"
-          if [ -n "${{ inputs.test_pattern }}" ]; then
-            go test -v -cover -timeout 15m -run "${{ inputs.test_pattern }}" ./internal/provider/
+          if [ -n "$TEST_PATTERN" ]; then
+            go test -v -cover -timeout 50m -run "$TEST_PATTERN" ./internal/provider/
           else
-            go test -v -cover -timeout 15m ./internal/provider/
+            go test -v -cover -timeout 50m ./internal/provider/
           fi

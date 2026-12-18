@@ -3,9 +3,32 @@ on:
   push:
     tags:
       - 'v*'
+      # A release-candidate tag runs release-check.yml, never a release.
+      - '!v*-rc*'
 permissions:
   contents: write
+  actions: read
 jobs:
+  # The release gate: publish only a commit on which the Release check
+  # workflow (release-check.yml) has succeeded. See RELEASING.md.
+  gate:
+    name: Release check passed on this commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Find a successful release check for the tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          runs="$(gh api "repos/$REPO/actions/workflows/release-check.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=100" \
+            --jq '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch") | select(.head_repository.full_name == "'"$REPO"'") | .html_url]')"
+          if [ "$(jq 'length' <<<"$runs")" -eq 0 ]; then
+            echo "::error::No successful Release check run for $GITHUB_SHA. Run it on this commit (see RELEASING.md), then re-run this workflow."
+            exit 1
+          fi
+          echo "Release check passed on $GITHUB_SHA: $(jq -r '.[0]' <<<"$runs")"
+
   # Run the full CI pipeline against the tagged commit before publishing.
   # This closes the gap where a merge-squash to main could introduce a
   # regression that CI-on-main hadn't finished checking by the time a tag
@@ -13,6 +36,7 @@ jobs:
   # via the `needs:` dependency and no release ever ships.
   check:
     name: Pre-release Checks
+    needs: gate
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

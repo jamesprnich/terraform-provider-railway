@@ -53,6 +53,10 @@ Brings the provider up to date with Railway's API as of 16 Dec 2026 (the previou
 
 A project token cannot rename a service (`serviceUpdate`), rename or delete a volume, create environments, buckets, deployment triggers or project tokens, list projects, or check custom domain availability. Use an account or workspace token for those.
 
+### Release process
+
+* **Release gate.** A release is published only after the new Release check workflow (`release-check.yml`) has passed on the exact tagged commit: build, lint, unit tests, every acceptance test against Railway with only the listed skips allowed, the live origin-lock HTTP test, and an upgrade test from the previous published release (nothing destroyed or replaced, the next plan empty). `release.yml` checks for that run before publishing and ignores release-candidate tags. See `RELEASING.md`.
+
 ### Tests
 
 * **Acceptance tests can run on a project token** scoped to one test project: set `RAILWAY_TEST_PROJECT_ID` and `RAILWAY_TEST_ENVIRONMENT_ID`. The harness refuses to run unless the token's project is that project, allows strict environment scoping only for that project's own environment (after checking it has no other non-fork environment), creates a fixture service and deletes it afterwards, deletes any test service left over from the run, and names any volume it cannot delete. Tests the token cannot run are skipped with the reason.
