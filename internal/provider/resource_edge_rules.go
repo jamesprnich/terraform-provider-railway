@@ -99,7 +99,7 @@ func (r *EdgeRulesResource) Schema(ctx context.Context, req resource.SchemaReque
 		"Each rule matches requests by client IP, host, path or request header, and blocks, allows, challenges, redirects or overrides caching for them. " +
 		"Railway keeps one ruleset per service per environment and replaces it whole on every change, so declare at most one `railway_edge_rules` per service and environment. " +
 		"Railway only accepts Edge Rules on a service with a domain routed through its edge (a `railway_service_domain` or `railway_custom_domain`). " +
-		"Rules are evaluated from the lowest `priority` value up, and an `allow` rule skips every later rule, so put a blocking rule such as an origin lock before any `allow` rule. " +
+		"Rules are evaluated from the lowest `priority` value up, and an `allow` rule skips every later rule, so a rule placed after an `allow` rule never runs for the requests that rule allows. For an origin lock, `allow` the secret header and then `block` every path (see the Origin Lock guide): a single rule that blocks unless the header equals the secret does not block requests without the header. " +
 		"Creating this resource on a service that already has rules is refused: import them first. " +
 		"See https://docs.railway.com/networking/edge-rules."
 	str := func(d string) (string, string) { return d, d }
@@ -161,7 +161,7 @@ func (r *EdgeRulesResource) Schema(ctx context.Context, req resource.SchemaReque
 							Default:             booldefault.StaticBool(true),
 						},
 						"match": schema.StringAttribute{
-							MarkdownDescription: "How the conditions combine: `all` (every condition matches), `any` (at least one) or `none` (no condition matches). Defaults to `all`. Use `none` to refuse requests that lack a header: a negative operator such as `neq` never matches a request without the header.",
+							MarkdownDescription: "How the conditions combine: `all` (every condition matches), `any` (at least one) or `none` (no condition matches). Defaults to `all`. A header condition does not apply to a request that lacks that header, so `none` (or `neq`) does not block a request without the header: to refuse such requests, `allow` the expected value and then `block` every path, as in the Origin Lock guide.",
 							Description:         "How the conditions combine: all, any or none. Defaults to all.",
 							Optional:            true,
 							Computed:            true,
