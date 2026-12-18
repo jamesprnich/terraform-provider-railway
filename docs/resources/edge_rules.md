@@ -3,19 +3,19 @@
 page_title: "railway_edge_rules Resource - railway"
 subcategory: ""
 description: |-
-  Railway Edge Rules for one service in one environment: an ordered list of rules Railway's edge evaluates before a request reaches the service. Each rule matches requests by client IP, host, path or request header, and blocks, allows, challenges, redirects or overrides caching for them. Railway keeps one ruleset per service per environment and replaces it whole on every change, so declare at most one railway_edge_rules per service and environment. Railway only accepts Edge Rules on a service with a domain routed through its edge (a railway_service_domain or railway_custom_domain). Rules are evaluated from the lowest priority value up, and an allow rule skips every later rule, so put a blocking rule such as an origin lock before any allow rule. Creating this resource on a service that already has rules is refused: import them first. See https://docs.railway.com/networking/edge-rules.
+  Railway Edge Rules for one service in one environment: an ordered list of rules Railway's edge evaluates before a request reaches the service. Each rule matches requests by client IP, host, path or request header, and blocks, allows, challenges, redirects or overrides caching for them. Railway keeps one ruleset per service per environment and replaces it whole on every change, so declare at most one railway_edge_rules per service and environment. Railway only accepts Edge Rules on a service with a domain routed through its edge (a railway_service_domain or railway_custom_domain). Rules are evaluated from the lowest priority value up, and an allow rule skips every later rule, so a rule placed after an allow rule never runs for the requests that rule allows. For an origin lock, allow the secret header and then block every path (see the Origin Lock guide): a single rule that blocks unless the header equals the secret does not block requests without the header. Creating this resource on a service that already has rules is refused: import them first. See https://docs.railway.com/networking/edge-rules.
 ---
 
 # railway_edge_rules (Resource)
 
-Railway Edge Rules for one service in one environment: an ordered list of rules Railway's edge evaluates before a request reaches the service. Each rule matches requests by client IP, host, path or request header, and blocks, allows, challenges, redirects or overrides caching for them. Railway keeps one ruleset per service per environment and replaces it whole on every change, so declare at most one `railway_edge_rules` per service and environment. Railway only accepts Edge Rules on a service with a domain routed through its edge (a `railway_service_domain` or `railway_custom_domain`). Rules are evaluated from the lowest `priority` value up, and an `allow` rule skips every later rule, so put a blocking rule such as an origin lock before any `allow` rule. Creating this resource on a service that already has rules is refused: import them first. See https://docs.railway.com/networking/edge-rules.
+Railway Edge Rules for one service in one environment: an ordered list of rules Railway's edge evaluates before a request reaches the service. Each rule matches requests by client IP, host, path or request header, and blocks, allows, challenges, redirects or overrides caching for them. Railway keeps one ruleset per service per environment and replaces it whole on every change, so declare at most one `railway_edge_rules` per service and environment. Railway only accepts Edge Rules on a service with a domain routed through its edge (a `railway_service_domain` or `railway_custom_domain`). Rules are evaluated from the lowest `priority` value up, and an `allow` rule skips every later rule, so a rule placed after an `allow` rule never runs for the requests that rule allows. For an origin lock, `allow` the secret header and then `block` every path (see the Origin Lock guide): a single rule that blocks unless the header equals the secret does not block requests without the header. Creating this resource on a service that already has rules is refused: import them first. See https://docs.railway.com/networking/edge-rules.
 
 ## Example Usage
 
 ```terraform
-# Origin lock: refuse any request that does not carry the secret header your
-# CDN adds. Declare the domain first: Railway only accepts Edge Rules on a
-# service with a domain routed through its edge.
+# Origin lock: allow only requests that carry the secret header your CDN
+# adds, and block everything else. Declare the domain first: Railway only
+# accepts Edge Rules on a service with a domain routed through its edge.
 variable "origin_lock_secret" {
   type      = string
   sensitive = true
@@ -32,29 +32,37 @@ resource "railway_edge_rules" "web" {
   environment_id = railway_project.example.default_environment.id
   depends_on     = [railway_custom_domain.web]
 
+  # Railway runs rules from the lowest priority value up, and "allow" stops
+  # evaluation. Rules that must also apply to requests from the CDN go
+  # before the allow rule.
   rules = [
     {
-      description = "Origin lock"
-      # Lowest priority value runs first. Keep the lock first: an "allow"
-      # rule that runs before it lets matching requests skip it.
-      priority = 1
-      # "none": block when the condition does NOT match, including when the
-      # header is missing. A "neq" condition never matches a missing header.
-      match = "none"
+      description = "No internal paths from the internet"
+      priority    = 1
+      conditions  = [{ attribute = "path", operator = "matches", value = "/internal*" }]
+      action      = "block"
+    },
+    {
+      description = "Allow requests from the CDN"
+      priority    = 2
       conditions = [{
         attribute       = "header"
         header_name     = "x-origin-lock"
         operator        = "eq"
         sensitive_value = var.origin_lock_secret
       }]
-      action = "block"
-      block  = { status = 403 }
+      action = "allow"
     },
     {
-      description = "No internal paths from the internet"
-      priority    = 10
-      conditions  = [{ attribute = "path", operator = "matches", value = "/internal*" }]
+      # Do not replace these two rules with one "block unless the header
+      # equals the secret" rule (match = "none"): Railway skips a header
+      # condition when the request has no such header, so requests WITHOUT
+      # the header would get through.
+      description = "Block everything else"
+      priority    = 3
+      conditions  = [{ attribute = "path", operator = "matches", value = "*" }]
       action      = "block"
+      block       = { status = 403 }
     },
   ]
 }
@@ -88,7 +96,7 @@ Optional:
 - `cache_override` (Attributes) Options for `action = "cache_override"`: exactly one of `ttl_seconds` or `bypass = true`. (see [below for nested schema](#nestedatt--rules--cache_override))
 - `description` (String) Human-readable name of the rule, up to 256 characters.
 - `enabled` (Boolean) Whether Railway evaluates the rule. Defaults to `true`.
-- `match` (String) How the conditions combine: `all` (every condition matches), `any` (at least one) or `none` (no condition matches). Defaults to `all`. Use `none` to refuse requests that lack a header: a negative operator such as `neq` never matches a request without the header.
+- `match` (String) How the conditions combine: `all` (every condition matches), `any` (at least one) or `none` (no condition matches). Defaults to `all`. A header condition does not apply to a request that lacks that header, so `none` (or `neq`) does not block a request without the header: to refuse such requests, `allow` the expected value and then `block` every path, as in the Origin Lock guide.
 - `redirect` (Attributes) Options for `action = "redirect"`: exactly one of `host` or `location`. (see [below for nested schema](#nestedatt--rules--redirect))
 
 Read-Only:

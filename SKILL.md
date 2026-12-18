@@ -233,7 +233,7 @@ Services can then reach each other via `<service-name>.railway.internal`.
 
 ### Edge Rules (origin lock)
 
-Refuse any request without the secret header your CDN adds. Railway only accepts Edge Rules on a service with a domain routed through its edge, so declare the domain first. One `railway_edge_rules` per service and environment: Railway replaces the whole ruleset on every change. Railway's plan limits rules per service (5 on the workspace tested).
+Allow requests that carry the secret header your CDN adds, then block everything else. Railway only accepts Edge Rules on a service with a domain routed through its edge, so declare the domain first. One `railway_edge_rules` per service and environment: Railway replaces the whole ruleset on every change. Railway's plan limits rules per service (5 on the workspace tested).
 
 ```terraform
 resource "railway_edge_rules" "web" {
@@ -241,20 +241,29 @@ resource "railway_edge_rules" "web" {
   environment_id = local.environment_id
   depends_on     = [railway_custom_domain.web]
 
-  rules = [{
-    description = "Origin lock"
-    priority    = 10
-    match       = "none" # block when the header is not equal, or missing
-    conditions = [{
-      attribute       = "header"
-      header_name     = "x-origin-lock"
-      operator        = "eq"
-      sensitive_value = var.origin_lock_secret
-    }]
-    action = "block"
-  }]
+  rules = [
+    {
+      description = "Allow requests from the CDN"
+      priority    = 1
+      conditions = [{
+        attribute       = "header"
+        header_name     = "x-origin-lock"
+        operator        = "eq"
+        sensitive_value = var.origin_lock_secret
+      }]
+      action = "allow"
+    },
+    {
+      description = "Block everything else"
+      priority    = 2
+      conditions  = [{ attribute = "path", operator = "matches", value = "*" }]
+      action      = "block"
+    },
+  ]
 }
 ```
+
+Do not use a single "block unless the header equals the secret" rule (`match = "none"`): Railway skips a header condition when the request has no such header, so requests without the header get through. Rules that must also apply to CDN traffic go before the allow rule.
 
 To drop the `*.up.railway.app` domain, remove its `railway_service_domain`: the custom domain and the rules stay. Check `railway_custom_domain.web.verified` is `true` first; Railway only serves a verified custom domain. See `docs/guides/origin-lock.md`.
 

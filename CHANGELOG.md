@@ -22,9 +22,10 @@ Brings the provider up to date with Railway's API as of 16 Dec 2026 (the previou
   * Create is refused when the service already has rules (made in Railway's dashboard, say), because Railway replaces the whole ruleset: import them first so the plan shows what changes.
   * A stored rule that carries anything this resource does not model is reported with a warning and planned for replacement, never shown as matching the configuration.
   * A secret stays in `sensitive_value` on every refresh, whatever was added, removed or reordered on Railway, and is removed from any Railway error text the provider shows. It is still stored in plain text in OpenTofu's state.
-  * Railway evaluates rules from the lowest `priority` value up, and `allow` skips later rules: keep an origin lock before any `allow` rule.
+  * Railway evaluates rules from the lowest `priority` value up, and `allow` skips later rules.
+  * **Origin lock: use two rules.** Allow a request whose header equals the secret, then block every path (`path` `matches` `*`). A single "block unless the header equals the secret" rule (`match = "none"`, or a `neq` condition) lets requests **without** the header through, because Railway does not apply a header condition to a request that lacks that header. The guide, the example and the `match` description show the two-rule design.
   * Railway accepts Edge Rules only on a service with a domain routed through its edge. Railway's plan limits the rules per service: 5 on the workspace tested (Railway's message: "6 rules, plan allows 5"). Railway does not document this limit.
-* **New guide: Origin Lock** (`docs/guides/origin-lock.md`). Refuse requests that lack your CDN's secret header, and remove a service's `*.up.railway.app` domain while keeping its custom domain.
+* **New guide: Origin Lock** (`docs/guides/origin-lock.md`). Allow only requests that carry your CDN's secret header, check the lock with real requests, and remove a service's `*.up.railway.app` domain while keeping its custom domain.
 
 ### Fixes (Railway API changes since July 2026)
 
@@ -56,6 +57,7 @@ A project token cannot rename a service (`serviceUpdate`), rename or delete a vo
 
 * **Acceptance tests can run on a project token** scoped to one test project: set `RAILWAY_TEST_PROJECT_ID` and `RAILWAY_TEST_ENVIRONMENT_ID`. The harness refuses to run unless the token's project is that project, allows strict environment scoping only for that project's own environment (after checking it has no other non-fork environment), creates a fixture service and deletes it afterwards, deletes any test service left over from the run, and names any volume it cannot delete. Tests the token cannot run are skipped with the reason.
 * **`TestAccEdgeRulesResource`**: the origin-lock rule created, rotated in place, imported, extended to four rules covering all four request attributes and four actions, planned clean, and cleared on destroy, against Railway.
+* **`TestAccOriginLock_httpRequests`**: deploys a small HTTP service with a Railway domain, applies the documented origin-lock rules and sends real requests: no header, an empty header and a wrong value are refused with 403; the secret is answered with 200.
 * **`TestAccOriginLock_removeRailwayDomain`**: a service with a Railway domain, a custom domain and the origin-lock rule; removing the Railway domain plans only its destroy, Railway then has no Railway domain, the custom domain is still attached, and the rule is still stored.
 * `TestAccPrivateNetworkEndpointResourceDefault` deploys its own service, since Railway only creates an endpoint after a deploy. Custom domain tests use a random name each run, since custom domains are unique across Railway.
 * Unit tests for `railway_edge_rules` against a stateful fake, including rules added in front of an existing rule, and a destroy Railway refuses or that cannot be confirmed.
