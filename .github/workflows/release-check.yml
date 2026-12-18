@@ -155,6 +155,7 @@ jobs:
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
           RAILWAY_TEST_WORKSPACE_ID: ${{ secrets.RAILWAY_TEST_WORKSPACE_ID }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           unset RAILWAY_TEST_PROJECT_ID RAILWAY_TEST_ENVIRONMENT_ID
           scripts/release-check/upgrade-test.sh

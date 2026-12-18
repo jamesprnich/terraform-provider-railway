@@ -11,6 +11,7 @@
 #   RAILWAY_TEST_WORKSPACE_ID   workspace the test project is created in
 #   PREVIOUS_VERSION            optional; default: the latest published release
 #   GITHUB_REPOSITORY           optional; owner/name used to find that release
+#   GITHUB_TOKEN                optional; authenticates that lookup
 # With a project token, set RAILWAY_TEST_PROJECT_ID and
 # RAILWAY_TEST_ENVIRONMENT_ID instead of RAILWAY_TEST_WORKSPACE_ID: the test
 # then works inside that project. Railway does not let a project token
@@ -36,7 +37,10 @@ fi
 
 if [ -z "${PREVIOUS_VERSION:-}" ]; then
   REPO="${GITHUB_REPOSITORY:-jamesprnich/terraform-provider-railway}"
-  PREVIOUS_VERSION="$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" | jq -r '.tag_name')"
+  AUTH=()
+  # Authenticated requests avoid the low anonymous rate limit on shared runners.
+  [ -n "${GITHUB_TOKEN:-}" ] && AUTH=(-H "Authorization: Bearer $GITHUB_TOKEN")
+  PREVIOUS_VERSION="$(curl -fsSL "${AUTH[@]}" "https://api.github.com/repos/$REPO/releases/latest" | jq -r '.tag_name')"
 fi
 PREVIOUS_VERSION="${PREVIOUS_VERSION#v}"
 echo "Upgrade test: $PREVIOUS_VERSION -> this commit ($(git -C "$ROOT" rev-parse --short HEAD))"
