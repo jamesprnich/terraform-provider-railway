@@ -3,7 +3,9 @@ package provider
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -138,4 +140,160 @@ resource "railway_edge_rules" "lock" {
   }]
 }
 `, envBlock, name, testAccProjectId, envRef, sd, domain, dependsOn)
+}
+
+// TestAccOriginLock_httpRequests deploys a small HTTP service with a Railway
+// domain, applies the origin-lock rules from docs/guides/origin-lock.md and
+// sends real requests to Railway's edge. A request without the header, with
+// an empty header or with a wrong value must be refused with 403; the secret
+// must be answered with 200.
+//
+// It guards against the single "block unless the header equals the secret"
+// rule (match = "none"), which Railway skips when the request has no such
+// header, so requests without the header reached the service.
+func TestAccOriginLock_httpRequests(t *testing.T) {
+	name := "tf-acc-lockhttp-" + acctest.RandString(6)
+	secret := acctest.RandString(32)
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckServiceDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccOriginLockHTTPConfig(name, secret),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					testAccCheckEdgeRulesStored("railway_edge_rules.lock", 2),
+					testAccCheckOriginLockHTTP("railway_service_domain.lock", secret),
+				),
+			},
+		},
+	})
+}
+
+// testAccCheckOriginLockHTTP waits until the deploy answers and the rules are
+// in force (the secret gets 200 and a wrong value gets 403), then checks that
+// requests without the header and with an empty header are refused.
+func testAccCheckOriginLockHTTP(domainResource, secret string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[domainResource]
+		if !ok {
+			return fmt.Errorf("resource not found in state: %s", domainResource)
+		}
+		url := "https://" + rs.Primary.Attributes["domain"] + "/"
+		client := &http.Client{Timeout: 15 * time.Second}
+
+		type probe struct {
+			what   string
+			header []string // nil: no header at all
+			want   int
+		}
+		get := func(p probe) (int, error) {
+			req, err := http.NewRequest(http.MethodGet, url, nil)
+			if err != nil {
+				return 0, err
+			}
+			if p.header != nil {
+				req.Header["X-Origin-Lock"] = p.header
+			}
+			resp, err := client.Do(req)
+			if err != nil {
+				return 0, err
+			}
+			_ = resp.Body.Close()
+			return resp.StatusCode, nil
+		}
+		correct := probe{"the secret", []string{secret}, http.StatusOK}
+		wrong := probe{"a wrong value", []string{"wrong-" + secret[:8]}, http.StatusForbidden}
+
+		// Railway deploys the image and applies the rules asynchronously.
+		deadline := time.Now().Add(8 * time.Minute)
+		for {
+			c, errC := get(correct)
+			w, errW := get(wrong)
+			if errC == nil && errW == nil && c == correct.want && w == wrong.want {
+				break
+			}
+			if time.Now().After(deadline) {
+				return fmt.Errorf("origin lock not in force after 8 minutes: the secret got %d (%v), a wrong value got %d (%v)", c, errC, w, errW)
+			}
+			time.Sleep(15 * time.Second)
+		}
+
+		for _, p := range []probe{
+			{"no header", nil, http.StatusForbidden},
+			{"an empty header", []string{""}, http.StatusForbidden},
+			wrong,
+			correct,
+		} {
+			got, err := get(p)
+			if err != nil {
+				return fmt.Errorf("request with %s: %w", p.what, err)
+			}
+			if got != p.want {
+				return fmt.Errorf("request with %s: got HTTP %d, want %d", p.what, got, p.want)
+			}
+		}
+		return nil
+	}
+}
+
+// testAccOriginLockHTTPConfig is the documented origin lock on a deployed
+// service: allow the secret, then block every path.
+func testAccOriginLockHTTPConfig(name, secret string) string {
+	envBlock, envRef := testAccServiceEnvironment(name)
+	return fmt.Sprintf(`
+%s
+resource "railway_service" "lock" {
+  name           = %q
+  project_id     = %q
+  environment_id = %s
+}
+
+resource "railway_service_instance" "lock" {
+  service_id     = railway_service.lock.id
+  environment_id = railway_service.lock.environment_id
+  source_image   = "nginx:1.27-alpine"
+}
+
+# nginx listens on port 80: route Railway's edge there.
+resource "railway_variable" "port" {
+  name           = "PORT"
+  value          = "80"
+  service_id     = railway_service.lock.id
+  environment_id = railway_service.lock.environment_id
+}
+
+resource "railway_service_domain" "lock" {
+  service_id     = railway_service.lock.id
+  environment_id = railway_service.lock.environment_id
+  depends_on     = [railway_service_instance.lock, railway_variable.port]
+}
+
+resource "railway_edge_rules" "lock" {
+  service_id     = railway_service.lock.id
+  environment_id = railway_service.lock.environment_id
+  depends_on     = [railway_service_domain.lock]
+
+  rules = [
+    {
+      description = "Allow requests from the CDN"
+      priority    = 1
+      conditions = [{
+        attribute       = "header"
+        header_name     = "x-origin-lock"
+        operator        = "eq"
+        sensitive_value = %q
+      }]
+      action = "allow"
+    },
+    {
+      description = "Block everything else"
+      priority    = 2
+      conditions  = [{ attribute = "path", operator = "matches", value = "*" }]
+      action      = "block"
+    },
+  ]
+}
+`, envBlock, name, testAccProjectId, envRef, secret)
 }
