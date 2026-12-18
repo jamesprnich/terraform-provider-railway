@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"testing"
@@ -189,7 +190,7 @@ func testAccCheckOriginLockHTTP(domainResource, secret string) resource.TestChec
 			want   int
 		}
 		get := func(p probe) (int, error) {
-			req, err := http.NewRequest(http.MethodGet, url, nil)
+			req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, url, nil)
 			if err != nil {
 				return 0, err
 			}
@@ -215,7 +216,10 @@ func testAccCheckOriginLockHTTP(domainResource, secret string) resource.TestChec
 				break
 			}
 			if time.Now().After(deadline) {
-				return fmt.Errorf("origin lock not in force after 8 minutes: the secret got %d (%v), a wrong value got %d (%v)", c, errC, w, errW)
+				if err := errors.Join(errC, errW); err != nil {
+					return fmt.Errorf("origin lock not in force after 8 minutes: the secret got %d, a wrong value got %d: %w", c, w, err)
+				}
+				return fmt.Errorf("origin lock not in force after 8 minutes: the secret got %d, a wrong value got %d", c, w)
 			}
 			time.Sleep(15 * time.Second)
 		}
