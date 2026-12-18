@@ -494,6 +494,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="guides/origin-lock/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Origin Lock
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -843,6 +871,34 @@
     
   
     custom_domain
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="resources/edge_rules/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    edge_rules
   
 
     
@@ -1430,6 +1486,7 @@
 <ul>
 <li><a href="guides/multi-environment-scoping/">Multi-Environment Scoping</a> — The v0.11.0 fork-based design: why the provider is opinionated about environment scoping, how the <code>core</code>/<code>dev</code>/<code>prd</code> pattern works, the Railway-API footguns it prevents, and how to opt out.</li>
 <li><a href="guides/authentication/">Authentication Guide</a> — Token types, permissions, and troubleshooting.</li>
+<li><a href="guides/origin-lock/">Origin Lock Guide</a>: refuse requests that did not come through your CDN with <code>railway_edge_rules</code>, and remove a service's <code>*.up.railway.app</code> domain.</li>
 </ul>
 <h2 id="example-usage">Example Usage<a class="headerlink" href="#example-usage" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="c1"># Railway provider configuration.</span>
@@ -1439,8 +1496,8 @@
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="c1"># to opt out (pre-v0.11.0 semantics: `serviceCreate` and `environmentCreate`</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="c1"># without env scoping create resources across every non-fork environment).</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="kr">provider</span><span class="w"> </span><span class="nv">&quot;railway&quot;</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="c1">  # token = &quot;...&quot;                # or set via RAILWAY_TOKEN environment variable</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="kr">provider</span><span class="w"> </span><span class="nv">"railway"</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="c1">  # token = "..."                # or set via RAILWAY_TOKEN environment variable</span>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="c1">  # strict_env_scoping = false   # opt out of strict env-scoping enforcement</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="p">}</span>
 </code></pre></div>

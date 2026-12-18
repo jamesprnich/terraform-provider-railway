@@ -13,7 +13,7 @@
         <link rel="canonical" href="https://jamesprnich.github.io/terraform-provider-railway/resources/tcp_proxy/">
       
       
-        <link rel="prev" href="../custom_domain/">
+        <link rel="prev" href="../edge_rules/">
       
       
         <link rel="next" href="../deployment_trigger/">
@@ -386,6 +386,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/origin-lock/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Origin Lock
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -737,6 +765,34 @@
     
   
     custom_domain
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../edge_rules/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    edge_rules
   
 
     
@@ -1421,7 +1477,7 @@
 <h1 id="railway_tcp_proxy-resource">railway_tcp_proxy (Resource)<a class="headerlink" href="#railway_tcp_proxy-resource" title="Permanent link">&para;</a></h1>
 <p>Railway TCP proxy.</p>
 <h2 id="example-usage">Example Usage<a class="headerlink" href="#example-usage" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kr">resource</span><span class="w"> </span><span class="nc">&quot;railway_tcp_proxy&quot;</span><span class="w"> </span><span class="nv">&quot;redis&quot;</span><span class="w"> </span><span class="p">{</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kr">resource</span><span class="w"> </span><span class="nc">"railway_tcp_proxy"</span><span class="w"> </span><span class="nv">"redis"</span><span class="w"> </span><span class="p">{</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="na">application_port</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">6379</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span><span class="na">environment_id</span><span class="w">   </span><span class="o">=</span><span class="w"> </span><span class="nv">railway_project.example.default_environment.id</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">  </span><span class="na">service_id</span><span class="w">       </span><span class="o">=</span><span class="w"> </span><span class="nv">railway_service.redis.id</span>
