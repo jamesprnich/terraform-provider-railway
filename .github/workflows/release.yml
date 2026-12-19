@@ -35,7 +35,11 @@ jobs:
         run: |
           # The check must have started after the latest published release,
           # so its upgrade test started from that release.
-          since="$(gh api "repos/$REPO/releases/latest" --jq '.published_at' 2>/dev/null || true)"
+          if ! since="$(gh api "repos/$REPO/releases/latest" --jq '.published_at' 2>latest.err)"; then
+            # No release yet is fine; any other failure must not skip the check.
+            grep -q 'HTTP 404' latest.err || { cat latest.err; exit 1; }
+            since=""
+          fi
           echo "Latest published release: ${since:-none}"
           runs="$(gh api "repos/$REPO/actions/workflows/release-check.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=100" |
             jq --arg repo "$REPO" --arg since "${since:-}" \
