@@ -55,7 +55,7 @@ A project token cannot rename a service (`serviceUpdate`), rename or delete a vo
 
 ### Release process
 
-* **Full test suite and release gate.** A new Full test suite workflow (`full-test-suite.yml`) runs build, lint, unit tests, every acceptance test against Railway with only the listed skips allowed, the live origin-lock HTTP tests and an upgrade test from the previous published release (nothing destroyed or replaced, the next plan empty). It runs on demand on any branch, its Railway jobs wait for a reviewer's approval, and every Railway project it creates carries the run's id and is deleted at the end even if the run is cancelled. `release.yml` publishes only a commit on `main` with a successful run that started after the latest release, and its signing job uses a `release` environment. See `RELEASING.md`.
+* **Full test suite and release gate.** A new Full test suite workflow (`full-test-suite.yml`) runs build, lint, unit tests, every acceptance test against Railway with only the listed skips allowed, the live origin-lock HTTP tests and an upgrade test from the previous published release (nothing destroyed or replaced, the next plan empty). It runs on demand on any branch, its Railway jobs wait for a reviewer's approval, and every Railway project it creates carries the run's id and is deleted at the end, including after an ordinary cancel or timeout. `release.yml` publishes only a commit on `main` with a successful run that started after the latest release, and its signing job uses a `release` environment. See `RELEASING.md`.
 
 ### Tests
 

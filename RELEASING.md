@@ -28,13 +28,25 @@ it; they run the normal CI (build, lint, unit tests). Run it:
 
 The Railway jobs use the `acceptance-tests` environment, which needs a
 reviewer's approval on every run: the Railway token is only used on a run a
-maintainer approved. Before approving, check the branch and commit the run
-is for; a run executes that commit's code with the token.
+maintainer approved. Approving hands the run's code a token that reaches
+every project in the workspace. Before approving, check:
 
-Every Railway project a run creates has the run's id in its name, and a
-final step deletes that run's projects even when the run was cancelled or
-timed out. Nothing else in the workspace is touched. One run happens at a
-time.
+- the workflow file on the run page is `full-test-suite.yml` or
+  `acceptance.yml` (any workflow can copy a display name);
+- the full diff of the run's commit against `main`: workflows, `scripts/`,
+  test code, `go.mod` and `go.sum`, `.golangci.yml` and the OpenTofu
+  configurations under `scripts/release-check/upgrade/`;
+- that no earlier commit on the branch added a workflow of its own.
+
+Every Railway project the tests create has the run's id in its name, and a
+final step deletes that run's projects, including after an ordinary cancel
+or timeout. It cannot run after a forced cancel or a lost runner: look for
+projects named `tf-acc-r<run id>-` or `tf-upgrade-r<run id>-` and delete
+them by hand. The cleanup scripts delete nothing else.
+
+One run of this workflow or `acceptance.yml` happens at a time. A run
+waiting for approval holds that slot, and a newer queued run replaces an
+older one that has not started.
 
 ### The release gate
 
@@ -56,17 +68,25 @@ An admin sets these up once:
 
 | Setting | Value |
 |---|---|
-| Environment **`acceptance-tests`** | Deployment branches and tags: all branches. Required reviewers: the maintainers who approve runs (leave "Prevent self-review" off if a maintainer starts and approves their own runs). Secrets: `RAILWAY_TOKEN` and `RAILWAY_TEST_WORKSPACE_ID` (below). |
+| Environment **`acceptance-tests`** | Required reviewers: the maintainers who approve runs. "Allow administrators to bypass" off. Deployment branches and tags: "No restriction". Secrets: `RAILWAY_TOKEN` and `RAILWAY_TEST_WORKSPACE_ID` (below). With "Prevent self-review" off, a maintainer can approve their own run, so one compromised maintainer account is enough to use the token. |
 | Environment **`release`** | Deployment tags: `v*`. Required reviewer: a maintainer. Secrets: `GPG_PRIVATE_KEY` and `PASSPHRASE`, moved here from the repository secrets. |
 | Tag ruleset on `refs/tags/v*` | Only maintainers may create these tags; nobody may move or delete them. |
 | Branch protection on `main` | Pull request with an approving review, the `CI passed` check, no force-push. |
 | Repository and organisation secrets | No Railway token or signing key outside the two environments above. |
 
+Set up `acceptance-tests` in this order: add the required reviewers and
+turn off administrator bypass, add the secrets, then set deployment
+branches to "No restriction", then delete any repository or organisation
+copies of the Railway secrets. Widening the branches before the reviewers
+exist would let any branch's workflow use the token without approval.
+Create `release`, with its tag rule and reviewer, before the first tag: a
+workflow that names a missing environment creates it unprotected.
+
 Railway credentials:
 
 | Secret | Value |
 |---|---|
-| `RAILWAY_TOKEN` | A Railway **workspace** token. Use a workspace that holds nothing but these tests: the token can reach every project in its workspace. The suite creates and deletes projects, environments, volumes and buckets there. |
+| `RAILWAY_TOKEN` | A Railway **workspace** token. It can reach every project in its workspace, so use a workspace that holds nothing but these tests. If the workspace also holds other projects, including production ones, an approved run (or a compromised dependency in it) can change or delete them. The suite creates and deletes projects, environments, volumes and buckets there. |
 | `RAILWAY_TEST_WORKSPACE_ID` | That workspace's id. |
 
 While the test workspace is shared with other projects, keep the

@@ -29,27 +29,33 @@ jobs:
             exit 1
           fi
       - name: Find a successful full test suite run for the tagged commit
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
+          set -euo pipefail
           # The run must be on this exact commit (from any branch: the code is
-          # the same) and have started after the latest published release, so
-          # its upgrade test started from that release.
-          if ! since="$(gh api "repos/$REPO/releases/latest" --jq '.published_at' 2>latest.err)"; then
-            # No release yet is fine; any other failure must not skip the check.
-            grep -q 'HTTP 404' latest.err || { cat latest.err; exit 1; }
-            since=""
+          # the same) and must have been created after the latest published
+          # release other than this tag, so its upgrade test started from that
+          # release. created_at is the first attempt: a re-run keeps jobs that
+          # passed before.
+          if ! latest="$(gh api "repos/$REPO/releases?per_page=100" 2>latest.err)"; then
+            cat latest.err
+            exit 1
           fi
-          echo "Latest published release: ${since:-none}"
-          runs="$(gh api "repos/$REPO/actions/workflows/full-test-suite.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=100" |
-            jq --arg repo "$REPO" --arg since "${since:-}" \
-              '[.workflow_runs[]
-                | select(.event == "workflow_dispatch")
-                | select(.head_repository.full_name == $repo)
-                | select($since == "" or .run_started_at > $since)
-                | .html_url]')"
-          if [ "$(jq 'length' <<<"$runs")" -eq 0 ]; then
+          since="$(jq -er --arg tag "$GITHUB_REF_NAME" \
+            '[.[] | select(.draft == false and .prerelease == false and .tag_name != $tag) | .published_at] | max // ""' <<<"$latest")"
+          echo "Latest published release before $GITHUB_REF_NAME: ${since:-none}"
+          resp="$(gh api "repos/$REPO/actions/workflows/full-test-suite.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=100")"
+          runs="$(jq -e --arg repo "$REPO" --arg since "$since" \
+            '[.workflow_runs[]
+              | select(.event == "workflow_dispatch")
+              | select(.head_repository.full_name == $repo)
+              | select($since == "" or .created_at > $since)
+              | .html_url]' <<<"$resp")"
+          n="$(jq -e 'length' <<<"$runs")"
+          if [ "$n" -eq 0 ]; then
             echo "::error::No successful Full test suite run for $GITHUB_SHA since the latest release. Run it on this commit (see RELEASING.md), then re-run this workflow."
             exit 1
           fi
@@ -132,11 +138,13 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Install Go
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: 'go.mod'
-          cache: true
+          # No shared cache in the job that holds the signing key.
+          cache: false
       - name: Import GPG key
         id: import_gpg
         uses: crazy-max/ghaction-import-gpg@e89d40939c28e39f97cf32126055eeae86ba74ec # v6.3.0
