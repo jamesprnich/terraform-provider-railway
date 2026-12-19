@@ -137,7 +137,11 @@ jobs:
 
   upgrade:
     name: Upgrade from the previous release
-    needs: checks
+    # Runs after the acceptance tests, never beside them: both create Railway
+    # projects, and Railway allows one new project per workspace every 30
+    # seconds. It still runs when the acceptance tests fail.
+    needs: [checks, acceptance]
+    if: ${{ !cancelled() && needs.checks.result == 'success' }}
     runs-on: ubuntu-latest
     environment: acceptance-tests
     timeout-minutes: 30
