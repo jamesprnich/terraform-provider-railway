@@ -2,14 +2,23 @@
 # Delete the Railway projects one CI run left behind, for example when the
 # run was cancelled or timed out before the tests could clean up.
 #
-# Only projects whose names start with "tf-acc-<tag>" or "tf-upg-<tag>" are
-# deleted, where <tag> is RAILWAY_TEST_RUN_TAG (run-tag.sh): the tests put the
-# run's tag into every project name they create. There is no wider sweep, because
+#   cleanup-run.sh acc   deletes projects named tf-acc-<tag>...  (acceptance tests)
+#   cleanup-run.sh upg   deletes projects named tf-upg-<tag>...  (upgrade test)
+#
+# <tag> is RAILWAY_TEST_RUN_TAG (run-tag.sh): the tests put the run's tag
+# into every project name they create. Each job cleans only its own kind,
+# because the jobs of one run share the tag and run at the same time. There is no wider sweep, because
 # the workspace may hold other projects.
 #
 # Environment: RAILWAY_TOKEN (workspace token), RAILWAY_TEST_WORKSPACE_ID,
 # RAILWAY_TEST_RUN_TAG (four lower-case letters or digits and '-').
 set -euo pipefail
+
+case "${1:-}" in
+  acc) PREFIX="tf-acc-" ;;
+  upg) PREFIX="tf-upg-" ;;
+  *) echo "usage: cleanup-run.sh acc|upg" >&2; exit 2 ;;
+esac
 
 : "${RAILWAY_TOKEN:?RAILWAY_TOKEN must be set}"
 : "${RAILWAY_TEST_WORKSPACE_ID:?RAILWAY_TEST_WORKSPACE_ID must be set}"
@@ -39,8 +48,8 @@ while :; do
     [ -n "$id" ] || continue
     echo "Leftover from this run: $name ($id)"
     ids+=("$id")
-  done < <(jq -r --arg a "tf-acc-$TAG" --arg u "tf-upg-$TAG" \
-    '.data.projects.edges[].node | select((.name | startswith($a)) or (.name | startswith($u))) | [.id, .name] | @tsv' <<<"$page")
+  done < <(jq -r --arg p "$PREFIX$TAG" \
+    '.data.projects.edges[].node | select(.name | startswith($p)) | [.id, .name] | @tsv' <<<"$page")
   [ "$(jq -r '.data.projects.pageInfo.hasNextPage' <<<"$page")" = "true" ] || break
   after="$(jq '.data.projects.pageInfo.endCursor' <<<"$page")"
 done
@@ -53,5 +62,5 @@ for id in "${ids[@]}"; do
     status=1
   fi
 done
-echo "Deleted ${#ids[@]} leftover project(s) from run tag $TAG."
+echo "Deleted ${#ids[@]} leftover project(s) named $PREFIX$TAG*."
 exit "$status"

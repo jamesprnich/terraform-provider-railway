@@ -133,7 +133,7 @@ jobs:
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
           RAILWAY_TEST_WORKSPACE_ID: ${{ secrets.RAILWAY_TEST_WORKSPACE_ID }}
-        run: scripts/release-check/cleanup-run.sh
+        run: scripts/release-check/cleanup-run.sh acc
 
   upgrade:
     name: Upgrade from the previous release
@@ -179,7 +179,7 @@ jobs:
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
           RAILWAY_TEST_WORKSPACE_ID: ${{ secrets.RAILWAY_TEST_WORKSPACE_ID }}
-        run: scripts/release-check/cleanup-run.sh
+        run: scripts/release-check/cleanup-run.sh upg
 
   passed:
     name: Full test suite passed
