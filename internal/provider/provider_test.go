@@ -112,14 +112,14 @@ func cleanupOrphanedFixtures(ctx context.Context, client graphql.Client) {
 	got, err := getProject(ctx, client, prev.ProjectId)
 	if err != nil {
 		if !isNotFound(err) {
-			log.Printf("TestMain: WARNING — could not read orphaned project %s, leaving it: %s", prev.ProjectId, err)
+			log.Printf("TestMain: WARNING: could not read orphaned project %s, leaving it: %s", prev.ProjectId, err)
 		}
 		removeFixtureFile()
 		return
 	}
 	ws := got.Project.Workspace
 	if !strings.HasPrefix(got.Project.Name, "tf-acc-") || ws == nil || ws.Id != testAccWorkspaceId {
-		log.Printf("TestMain: WARNING — fixture file names project %s, which is not a tf-acc- project in workspace %s; not deleting it", prev.ProjectId, testAccWorkspaceId)
+		log.Printf("TestMain: WARNING: fixture file names project %s, which is not a tf-acc- project in workspace %s; not deleting it", prev.ProjectId, testAccWorkspaceId)
 		removeFixtureFile()
 		return
 	}
@@ -127,7 +127,7 @@ func cleanupOrphanedFixtures(ctx context.Context, client graphql.Client) {
 	log.Printf("TestMain: found orphaned fixture file — cleaning up project %s", prev.ProjectId)
 	_, err = deleteProject(ctx, client, prev.ProjectId)
 	if err != nil && !isNotFound(err) {
-		log.Printf("TestMain: WARNING — failed to delete orphaned project %s: %s", prev.ProjectId, err)
+		log.Printf("TestMain: WARNING: failed to delete orphaned project %s: %s", prev.ProjectId, err)
 	} else {
 		log.Printf("TestMain: cleaned up orphaned project %s", prev.ProjectId)
 	}
@@ -240,7 +240,7 @@ func TestMain(m *testing.M) {
 	log.Printf("TestMain: cleaning up project %s (%s)", testAccProjectName, testAccProjectId)
 	_, cleanupErr := deleteProject(ctx, client, testAccProjectId)
 	if cleanupErr != nil {
-		log.Printf("TestMain: WARNING — failed to delete project %s: %s", testAccProjectId, cleanupErr)
+		log.Printf("TestMain: WARNING: failed to delete project %s: %s", testAccProjectId, cleanupErr)
 	} else {
 		removeFixtureFile()
 	}

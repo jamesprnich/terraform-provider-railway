@@ -191,8 +191,8 @@ func isRateLimited(err error) bool {
 // isCreationCooldown returns true if the error indicates one of Railway's
 // per-workspace-or-user creation cooldowns:
 //
-//   - projectCreate  — "1 project per 30 seconds"
-//   - environmentCreate — "Only one environment can be created per user every 30s",
+//   - projectCreate: "1 project per 30 seconds"
+//   - environmentCreate: "Only one environment can be created per user every 30s",
 //     and since late 2026 "You are creating environments too quickly. This
 //     workspace allows 1 environment per 30 seconds."
 //

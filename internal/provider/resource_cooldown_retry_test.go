@@ -21,7 +21,7 @@ import (
 // Railway enforces per-workspace and per-user cooldowns on creates:
 //
 //   projectCreate     — "1 project per 30 seconds"
-//   environmentCreate — "Only one environment can be created per user every 30s"
+//   environmentCreate: "Only one environment can be created per user every 30s"
 //
 // These tests prove the provider recovers transparently — no test-side
 // time.Sleep needed. They also prove the retry is bounded: a genuinely
