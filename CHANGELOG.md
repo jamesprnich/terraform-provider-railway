@@ -37,6 +37,9 @@ Brings the provider up to date with Railway's API as of 16 Dec 2026 (the previou
   * `ServiceInstanceUpdateInput`: `healthcheckType`, `healthcheckPort`, `healthcheckCommand`, `preDeployTimeoutSeconds`, `hideUnhealthyReplicas`, `tracingEnabled`, `autoInstrumentationEnabled`
 
   A new unit test (`TestGeneratedInputs_optionalFieldsAreOmittable`) fails when an optional input field is neither annotated nor listed as deliberately always sent, so a future schema refresh cannot reintroduce this.
+* **Environment creation rate limit:** Railway now words its limit as "You are creating environments too quickly. This workspace allows 1 environment per 30 seconds." The provider did not recognise that wording, so creating environments in quick succession failed instead of waiting and retrying. It now retries on both the old and the new wording.
+* **A project deleted outside OpenTofu:** Railway now answers a read of a deleted project with "Not Authorized" instead of "not found", so a refresh failed with "Unable to read project ... Not Authorized" instead of planning to recreate it. When that answer comes, the provider now lists the project's workspace with the same token: if the listing works and the project is not in it, the project is removed from state. If the token cannot list the workspace (for example a project token), or the project is still listed, the error is reported as before, so a real loss of access is not hidden.
+* **Domain deletes:** Railway sometimes refuses to delete a service or custom domain with "Failed to delete ..., please try again". Destroy now repeats the delete for up to a minute instead of failing.
 * **`schema.graphql` refreshed** from Railway's live API and the client regenerated.
 * **Checked, no change needed:**
   * Deprecated fields: the provider reads none of the fields Railway has marked deprecated.
@@ -52,6 +55,10 @@ Brings the provider up to date with Railway's API as of 16 Dec 2026 (the previou
 ### Known limits of a project token
 
 A project token cannot rename a service (`serviceUpdate`), rename or delete a volume, create environments, buckets, deployment triggers or project tokens, list projects, or check custom domain availability. Use an account or workspace token for those.
+
+### Release process
+
+* **Full test suite and release gate.** A new Full test suite workflow (`full-test-suite.yml`) runs build, lint, unit tests, every acceptance test against Railway with only the listed skips allowed, the live origin-lock HTTP tests and an upgrade test from the previous published release (nothing destroyed or replaced, the next plan empty). It runs on demand on any branch, its Railway jobs wait for a reviewer's approval, and every Railway project it creates carries the run's id and is deleted at the end, including after an ordinary cancel or timeout. `release.yml` publishes only a commit on `main` with a successful run that started after the latest release, and its signing job uses a `release` environment. See `RELEASING.md`.
 
 ### Tests
 

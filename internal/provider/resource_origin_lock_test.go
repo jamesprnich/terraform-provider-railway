@@ -27,7 +27,7 @@ import (
 // serves a custom domain once its DNS is verified, which needs a zone the
 // test controls. See docs/guides/origin-lock.md.
 func TestAccOriginLock_removeRailwayDomain(t *testing.T) {
-	name := "tf-acc-lock-" + acctest.RandString(6)
+	name := testAccName("lock-" + acctest.RandString(4))
 	domain := testAccCustomDomainLabel() + ".example.com"
 
 	resource.Test(t, resource.TestCase{
@@ -153,7 +153,7 @@ resource "railway_edge_rules" "lock" {
 // rule (match = "none"), which Railway skips when the request has no such
 // header, so requests without the header reached the service.
 func TestAccOriginLock_httpRequests(t *testing.T) {
-	name := "tf-acc-lockhttp-" + acctest.RandString(6)
+	name := testAccName("lockhttp-" + acctest.RandString(4))
 	secret := acctest.RandString(32)
 
 	resource.Test(t, resource.TestCase{

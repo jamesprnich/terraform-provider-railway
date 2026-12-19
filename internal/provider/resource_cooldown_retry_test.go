@@ -21,7 +21,7 @@ import (
 // Railway enforces per-workspace and per-user cooldowns on creates:
 //
 //   projectCreate     — "1 project per 30 seconds"
-//   environmentCreate — "Only one environment can be created per user every 30s"
+//   environmentCreate: "Only one environment can be created per user every 30s"
 //
 // These tests prove the provider recovers transparently — no test-side
 // time.Sleep needed. They also prove the retry is bounded: a genuinely
@@ -33,6 +33,7 @@ func TestIsCreationCooldown_true(t *testing.T) {
 		"You are creating projects too quickly. This workspace allows 1 project per 30 seconds. Try again shortly.",
 		"projectCreate You are creating projects too quickly.",
 		"only one environment can be created per user every 30s",
+		"You are creating environments too quickly. This workspace allows 1 environment per 30 seconds. Try again shortly.",
 		"Whoa there pal! Only one environment can be created per user every 30s. Try again in a sec",
 	}
 	for _, msg := range cases {
@@ -171,8 +172,18 @@ resource "railway_project" "test" {
 }
 
 // TestEnvironmentResource_recoversFromEnvCooldown proves the same for
-// environmentCreate.
+// environmentCreate, with both the older and the current wording of
+// Railway's error.
 func TestEnvironmentResource_recoversFromEnvCooldown(t *testing.T) {
+	for _, msg := range []string{
+		"Whoa there pal! Only one environment can be created per user every 30s. Try again in a sec",
+		"You are creating environments too quickly. This workspace allows 1 environment per 30 seconds. Try again shortly.",
+	} {
+		t.Run(msg[:20], func(t *testing.T) { testEnvironmentRecoversFromCooldown(t, msg) })
+	}
+}
+
+func testEnvironmentRecoversFromCooldown(t *testing.T, cooldownMsg string) {
 	envId := "99999999-0000-1111-2222-333333333333"
 	projId := "00000000-0000-0000-0000-000000000001"
 	srcId := "00000000-0000-0000-0000-000000000007"
@@ -184,8 +195,7 @@ func TestEnvironmentResource_recoversFromEnvCooldown(t *testing.T) {
 		"createEnvironment": createResp,
 		"getEnvironments":   getResp,
 		"deleteEnvironment": `{"data":{"environmentDelete":true}}`,
-	}, "createEnvironment", 2,
-		"Whoa there pal! Only one environment can be created per user every 30s. Try again in a sec")
+	}, "createEnvironment", 2, cooldownMsg)
 	defer srv.Close()
 
 	resource.UnitTest(t, resource.TestCase{
@@ -223,5 +233,44 @@ func TestRetryOnCooldownContext_boundsOnPersistentCooldown(t *testing.T) {
 	}
 	if attempts < 2 {
 		t.Errorf("expected multiple retry attempts, got %d", attempts)
+	}
+}
+
+func TestIsTransientDeleteFailure(t *testing.T) {
+	for msg, want := range map[string]bool{
+		"input:3: serviceDomainDelete Failed to delete service domain, please try again": true,
+		"customDomainDelete Failed to delete custom domain, please try again":            true,
+		"serviceDomainDelete Not Found":                                                  false,
+		"Failed to delete service domain":                                                false,
+		"Not Authorized":                                                                 false,
+	} {
+		if got := isTransientDeleteFailure(errors.New(msg)); got != want {
+			t.Errorf("isTransientDeleteFailure(%q) = %v, want %v", msg, got, want)
+		}
+	}
+}
+
+// TestRetryTransientDeleteContext proves a delete that Railway refuses with
+// "please try again" is repeated until it succeeds, and that any other error
+// is returned at once.
+func TestRetryTransientDeleteContext(t *testing.T) {
+	var attempts int32
+	err := retryTransientDeleteContext(context.Background(), 10*time.Second, func() error {
+		if atomic.AddInt32(&attempts, 1) < 3 {
+			return errors.New("serviceDomainDelete Failed to delete service domain, please try again")
+		}
+		return nil
+	})
+	if err != nil || atomic.LoadInt32(&attempts) != 3 {
+		t.Fatalf("got err=%v after %d attempts, want success on the third", err, attempts)
+	}
+
+	attempts = 0
+	err = retryTransientDeleteContext(context.Background(), 10*time.Second, func() error {
+		atomic.AddInt32(&attempts, 1)
+		return errors.New("Not Authorized")
+	})
+	if err == nil || atomic.LoadInt32(&attempts) != 1 {
+		t.Fatalf("got err=%v after %d attempts, want the error after one attempt", err, attempts)
 	}
 }

@@ -13,7 +13,7 @@ import (
 // first deploys, so the test deploys its own service (railway_service_instance
 // deploys on create) and the endpoint depends on that deploy.
 func TestAccPrivateNetworkEndpointResourceDefault(t *testing.T) {
-	name := "tf-acc-pne-" + acctest.RandString(6)
+	name := testAccName("pne-" + acctest.RandString(4))
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -23,7 +23,9 @@ func TestAccPrivateNetworkEndpointResourceDefault(t *testing.T) {
 				Config: testAccPrivateNetworkEndpointResourceConfig(name),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet("railway_private_network_endpoint.test", "id"),
-					resource.TestCheckResourceAttr("railway_private_network_endpoint.test", "environment_id", testAccEnvironmentId),
+					// The service's environment: the fixture environment with a
+					// project token, an environment the test creates otherwise.
+					resource.TestCheckResourceAttrPair("railway_private_network_endpoint.test", "environment_id", "railway_service.pne", "environment_id"),
 					resource.TestCheckResourceAttrPair("railway_private_network_endpoint.test", "service_id", "railway_service.pne", "id"),
 					resource.TestCheckResourceAttrSet("railway_private_network_endpoint.test", "dns_name"),
 					resource.TestCheckResourceAttrSet("railway_private_network_endpoint.test", "private_ips.#"),

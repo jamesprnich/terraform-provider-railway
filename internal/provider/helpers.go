@@ -191,8 +191,10 @@ func isRateLimited(err error) bool {
 // isCreationCooldown returns true if the error indicates one of Railway's
 // per-workspace-or-user creation cooldowns:
 //
-//   - projectCreate  — "1 project per 30 seconds"
-//   - environmentCreate — "Only one environment can be created per user every 30s"
+//   - projectCreate: "1 project per 30 seconds"
+//   - environmentCreate: "Only one environment can be created per user every 30s",
+//     and since late 2026 "You are creating environments too quickly. This
+//     workspace allows 1 environment per 30 seconds."
 //
 // Both are recoverable by waiting and retrying.
 func isCreationCooldown(err error) bool {
@@ -202,7 +204,9 @@ func isCreationCooldown(err error) bool {
 	msg := strings.ToLower(err.Error())
 	return strings.Contains(msg, "creating projects too quickly") ||
 		strings.Contains(msg, "1 project per 30 seconds") ||
-		strings.Contains(msg, "only one environment can be created")
+		strings.Contains(msg, "only one environment can be created") ||
+		strings.Contains(msg, "creating environments too quickly") ||
+		strings.Contains(msg, "1 environment per 30 seconds")
 }
 
 // retryOnCooldownContext wraps a create-side call, retrying if the error is
@@ -220,6 +224,39 @@ func retryOnCooldownContext(ctx context.Context, timeout time.Duration, f func()
 			return nil
 		}
 		if isCreationCooldown(err) || isRateLimited(err) {
+			return retry.RetryableError(err)
+		}
+		return retry.NonRetryableError(err)
+	})
+}
+
+// isNotAuthorized returns true for Railway's "Not Authorized" answer.
+func isNotAuthorized(err error) bool {
+	return err != nil && strings.Contains(strings.ToLower(err.Error()), "not authorized")
+}
+
+// isTransientDeleteFailure returns true for Railway's "Failed to delete
+// service domain, please try again" and "Failed to delete custom domain,
+// please try again": a delete that failed on Railway's side and succeeds when
+// repeated.
+func isTransientDeleteFailure(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "failed to delete") && strings.Contains(msg, "please try again")
+}
+
+// retryTransientDeleteContext repeats a delete while Railway answers with a
+// transient delete failure or a rate limit, up to timeout. Any other error is
+// returned at once.
+func retryTransientDeleteContext(ctx context.Context, timeout time.Duration, f func() error) error {
+	return retry.RetryContext(ctx, timeout, func() *retry.RetryError {
+		err := f()
+		if err == nil {
+			return nil
+		}
+		if isTransientDeleteFailure(err) || isRateLimited(err) {
 			return retry.RetryableError(err)
 		}
 		return retry.NonRetryableError(err)

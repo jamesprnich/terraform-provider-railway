@@ -344,14 +344,23 @@ func testAccCheckProjectDestroy(s *terraform.State) error {
 		if rs.Type != "railway_project" {
 			continue
 		}
-		_, err := getProject(ctx, client, rs.Primary.ID)
-		if isNotFound(err) {
-			continue
-		}
-		if err != nil {
+		// projectDelete returns before every read stops seeing the project,
+		// and Railway then answers a read of it with "Not Authorized": the
+		// project counts as gone once its workspace no longer lists it.
+		id := rs.Primary.ID
+		workspaceId := rs.Primary.Attributes["workspace_id"]
+		err := testAccWaitUntilGone(func() error {
+			_, err := getProject(ctx, client, id)
+			if isNotAuthorized(err) && workspaceId != "" {
+				if gone, listErr := projectGoneFromWorkspace(ctx, client, workspaceId, id); listErr == nil && gone {
+					return &NotFoundError{}
+				}
+			}
 			return err
+		})
+		if err != nil {
+			return fmt.Errorf("railway_project %s still exists after destroy: %w", id, err)
 		}
-		return fmt.Errorf("railway_project %s still exists after destroy", rs.Primary.ID)
 	}
 	return nil
 }

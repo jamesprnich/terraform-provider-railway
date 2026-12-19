@@ -3,9 +3,64 @@ on:
   push:
     tags:
       - 'v*'
-permissions:
-  contents: write
+# Each job gets only what it needs; only goreleaser can write.
+permissions: {}
 jobs:
+  # The release gate: publish only a commit on main on which the Full test
+  # suite workflow (full-test-suite.yml) has succeeded. See RELEASING.md.
+  gate:
+    name: Full test suite passed on this commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The tagged commit is on main
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
+            echo "::error::$GITHUB_REF_NAME points at $GITHUB_SHA, which is not on main. Tag a commit on main."
+            exit 1
+          fi
+      - name: Find a successful full test suite run for the tagged commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # The run must be on this exact commit (from any branch: the code is
+          # the same) and must have been created after the latest published
+          # release other than this tag, so its upgrade test started from that
+          # release. created_at is the first attempt: a re-run keeps jobs that
+          # passed before.
+          if ! latest="$(gh api "repos/$REPO/releases?per_page=100" 2>latest.err)"; then
+            cat latest.err
+            exit 1
+          fi
+          since="$(jq -er --arg tag "$GITHUB_REF_NAME" \
+            '[.[] | select(.draft == false and .prerelease == false and .tag_name != $tag) | .published_at] | max // ""' <<<"$latest")"
+          echo "Latest published release before $GITHUB_REF_NAME: ${since:-none}"
+          resp="$(gh api "repos/$REPO/actions/workflows/full-test-suite.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=100")"
+          runs="$(jq -e --arg repo "$REPO" --arg since "$since" \
+            '[.workflow_runs[]
+              | select(.event == "workflow_dispatch")
+              | select(.head_repository.full_name == $repo)
+              | select($since == "" or .created_at > $since)
+              | .html_url]' <<<"$resp")"
+          n="$(jq -e 'length' <<<"$runs")"
+          if [ "$n" -eq 0 ]; then
+            echo "::error::No successful Full test suite run for $GITHUB_SHA since the latest release. Run it on this commit (see RELEASING.md), then re-run this workflow."
+            exit 1
+          fi
+          echo "Full test suite passed on $GITHUB_SHA: $(jq -r '.[0]' <<<"$runs")"
+
   # Run the full CI pipeline against the tagged commit before publishing.
   # This closes the gap where a merge-squash to main could introduce a
   # regression that CI-on-main hadn't finished checking by the time a tag
@@ -13,11 +68,16 @@ jobs:
   # via the `needs:` dependency and no release ever ships.
   check:
     name: Pre-release Checks
+    needs: gate
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Install Go
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
@@ -58,7 +118,7 @@ jobs:
       - name: CHANGELOG entry for tag
         run: |
           TAG_VERSION="${GITHUB_REF_NAME#v}"
-          if ! grep -q "^## ${TAG_VERSION}$" CHANGELOG.md; then
+          if ! grep -qxF "## ${TAG_VERSION}" CHANGELOG.md; then
             echo "::error::CHANGELOG.md has no '## ${TAG_VERSION}' entry for tag ${GITHUB_REF_NAME}."
             echo "::error::Add a section for this release under CHANGELOG.md before tagging."
             exit 1
@@ -68,16 +128,23 @@ jobs:
     name: goreleaser
     needs: check
     runs-on: ubuntu-latest
+    # Holds the signing key. Create this environment with the GPG secrets,
+    # limited to v* tags with a required reviewer (see RELEASING.md).
+    environment: release
+    permissions:
+      contents: write
     steps:
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Install Go
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: 'go.mod'
-          cache: true
+          # No shared cache in the job that holds the signing key.
+          cache: false
       - name: Import GPG key
         id: import_gpg
         uses: crazy-max/ghaction-import-gpg@e89d40939c28e39f97cf32126055eeae86ba74ec # v6.3.0

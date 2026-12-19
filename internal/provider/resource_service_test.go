@@ -22,7 +22,7 @@ import (
 // =============================================================================
 
 func TestAccServiceResource_basic(t *testing.T) {
-	name := "tf-acc-svc-" + acctest.RandString(6)
+	name := testAccName("svc-" + acctest.RandString(4))
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
@@ -61,7 +61,7 @@ func TestAccServiceResource_basic(t *testing.T) {
 
 func TestAccServiceResource_renameAndIcon(t *testing.T) {
 	testAccSkipIfProjectScoped(t, "renaming a service uses serviceUpdate, which changes it in every environment; a project token is Not Authorized")
-	name := "tf-acc-svc-" + acctest.RandString(6)
+	name := testAccName("svc-" + acctest.RandString(4))
 	renamed := name + "-r"
 
 	resource.Test(t, resource.TestCase{
@@ -86,7 +86,7 @@ func TestAccServiceResource_renameAndIcon(t *testing.T) {
 
 func TestAccServiceResource_withInlineVolume(t *testing.T) {
 	testAccSkipIfProjectScoped(t, "it creates a volume, and a project token cannot delete volumes (volumeDelete is Not Authorized), so the volume would be left in provider-tests")
-	name := "tf-acc-svc-" + acctest.RandString(6)
+	name := testAccName("svc-" + acctest.RandString(4))
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
@@ -107,7 +107,7 @@ func TestAccServiceResource_withInlineVolume(t *testing.T) {
 }
 
 func TestAccServiceResource_disappears(t *testing.T) {
-	name := "tf-acc-svc-" + acctest.RandString(6)
+	name := testAccName("svc-" + acctest.RandString(4))
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },

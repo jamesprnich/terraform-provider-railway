@@ -1,0 +1,198 @@
+name: Full test suite
+
+# The full test suite: build, lint, unit tests, every acceptance test
+# against Railway, the live origin-lock tests and the upgrade test from the
+# latest release. It runs only when started by hand (Actions > Full test
+# suite > Run workflow), on any branch, and its Railway jobs wait for a
+# reviewer to approve the "acceptance-tests" environment, which holds the
+# Railway credentials. A release is published only from a commit on which
+# this workflow passed (release.yml). See RELEASING.md.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Runs create real Railway projects: one run at a time, shared with
+# acceptance.yml. A cancelled run still deletes its projects (below).
+concurrency:
+  group: railway-acceptance
+  cancel-in-progress: false
+
+
+jobs:
+  checks:
+    name: Build, lint and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Install Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: 'go.mod'
+          cache: true
+      - name: Install OpenTofu
+        uses: opentofu/setup-opentofu@9d84900f3238fab8cd84ce47d658d25dd008be2f # v1.0.8
+        with:
+          tofu_version: 1.11.8
+          tofu_wrapper: false
+      - name: Build
+        run: go build -v .
+      - name: Vet
+        run: go vet ./...
+      - name: Check generated code freshness
+        run: |
+          go run github.com/Khan/genqlient
+          git diff --exit-code internal/provider/generated.go || {
+            echo "::error::generated.go is stale. Regenerate it."
+            exit 1
+          }
+      - name: Lint
+        uses: golangci/golangci-lint-action@9fae48acfc02a90574d7c304a1758ef9895495fa # v7.0.1
+        with:
+          version: v2.4.0
+          args: --timeout=5m
+      - name: Unit tests
+        env:
+          TF_ACC_PROVIDER_NAMESPACE: jamesprnich
+          TF_ACC_PROVIDER_HOST: registry.opentofu.org
+        run: |
+          TF_ACC_TERRAFORM_PATH="$(which tofu)" go test -timeout 10m ./...
+
+  acceptance:
+    name: Acceptance tests (full suite)
+    needs: checks
+    runs-on: ubuntu-latest
+    environment: acceptance-tests
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Run tag
+        # Goes into the name of every Railway project this run creates, so
+        # the cleanup step deletes exactly this run's leftovers.
+        run: |
+          tag="$(scripts/release-check/run-tag.sh)"
+          echo "Run tag: $tag"
+          echo "RAILWAY_TEST_RUN_TAG=$tag" >> "$GITHUB_ENV"
+      - name: Install Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: 'go.mod'
+          # No shared cache in jobs that hold the Railway token.
+          cache: false
+      - name: Install OpenTofu
+        uses: opentofu/setup-opentofu@9d84900f3238fab8cd84ce47d658d25dd008be2f # v1.0.8
+        with:
+          tofu_version: 1.11.8
+          tofu_wrapper: false
+      - name: Check the credentials
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_TEST_WORKSPACE_ID: ${{ secrets.RAILWAY_TEST_WORKSPACE_ID }}
+        run: |
+          if [ -z "$RAILWAY_TOKEN" ] || [ -z "$RAILWAY_TEST_WORKSPACE_ID" ]; then
+            echo "::error::The acceptance-tests environment needs the secrets RAILWAY_TOKEN and RAILWAY_TEST_WORKSPACE_ID."
+            exit 1
+          fi
+      - name: Run every acceptance test
+        timeout-minutes: 50
+        env:
+          TF_ACC: '1'
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_TEST_WORKSPACE_ID: ${{ secrets.RAILWAY_TEST_WORKSPACE_ID }}
+          RAILWAY_TEST_FIXTURE_FILE: ${{ runner.temp }}/railway-tf-acc-fixtures.json
+          TF_ACC_PROVIDER_NAMESPACE: jamesprnich
+          TF_ACC_PROVIDER_HOST: registry.opentofu.org
+        run: |
+          # Workspace mode: the harness creates its own project and deletes
+          # it afterwards. RAILWAY_TEST_PROJECT_ID must not be set here.
+          unset RAILWAY_TEST_PROJECT_ID RAILWAY_TEST_ENVIRONMENT_ID
+          export TF_ACC_TERRAFORM_PATH="$(which tofu)"
+          set -o pipefail
+          go test -v -count=1 -timeout 45m -run '^TestAcc' ./internal/provider/ 2>&1 | tee acceptance.log
+      - name: Check skips and required tests
+        if: always()
+        run: |
+          # Only the skips listed in scripts/release-check/allowed-skips.txt
+          # are allowed. The origin lock must pass with real HTTP requests.
+          scripts/release-check/check-skips.sh acceptance.log \
+            TestAccEdgeRulesResource \
+            TestAccOriginLock_httpRequests \
+            TestAccOriginLock_removeRailwayDomain
+      - name: Delete this run's leftover projects
+        if: always()
+        timeout-minutes: 5
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_TEST_WORKSPACE_ID: ${{ secrets.RAILWAY_TEST_WORKSPACE_ID }}
+        run: scripts/release-check/cleanup-run.sh acc
+
+  upgrade:
+    name: Upgrade from the previous release
+    needs: checks
+    runs-on: ubuntu-latest
+    environment: acceptance-tests
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Run tag
+        # Goes into the name of every Railway project this run creates, so
+        # the cleanup step deletes exactly this run's leftovers.
+        run: |
+          tag="$(scripts/release-check/run-tag.sh)"
+          echo "Run tag: $tag"
+          echo "RAILWAY_TEST_RUN_TAG=$tag" >> "$GITHUB_ENV"
+      - name: Install Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: 'go.mod'
+          # No shared cache in jobs that hold the Railway token.
+          cache: false
+      - name: Install OpenTofu
+        uses: opentofu/setup-opentofu@9d84900f3238fab8cd84ce47d658d25dd008be2f # v1.0.8
+        with:
+          tofu_version: 1.11.8
+          tofu_wrapper: false
+      - name: Upgrade test
+        timeout-minutes: 20
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_TEST_WORKSPACE_ID: ${{ secrets.RAILWAY_TEST_WORKSPACE_ID }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          unset RAILWAY_TEST_PROJECT_ID RAILWAY_TEST_ENVIRONMENT_ID
+          scripts/release-check/upgrade-test.sh
+      - name: Delete this run's leftover projects
+        if: always()
+        timeout-minutes: 5
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_TEST_WORKSPACE_ID: ${{ secrets.RAILWAY_TEST_WORKSPACE_ID }}
+        run: scripts/release-check/cleanup-run.sh upg
+
+  passed:
+    name: Full test suite passed
+    needs: [checks, acceptance, upgrade]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Every job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for r in $RESULTS; do
+            [ "$r" = "success" ] || { echo "::error::A job of the full test suite did not succeed."; exit 1; }
+          done

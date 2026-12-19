@@ -266,6 +266,18 @@ func (r *ProjectResource) Read(ctx context.Context, req resource.ReadRequest, re
 			resp.State.RemoveResource(ctx)
 			return
 		}
+		// Railway answers a read of a deleted project with "Not Authorized",
+		// the same answer as for a project the token cannot see. Treat it as
+		// deleted only when the token can still list the project's workspace
+		// and the project is not in it; otherwise report the error.
+		if isNotAuthorized(err) && !data.WorkspaceId.IsNull() && !data.WorkspaceId.IsUnknown() {
+			gone, listErr := projectGoneFromWorkspace(ctx, *r.client, data.WorkspaceId.ValueString(), data.Id.ValueString())
+			if listErr == nil && gone {
+				tflog.Warn(ctx, "project no longer exists in its workspace; removing it from state", map[string]any{"project_id": data.Id.ValueString()})
+				resp.State.RemoveResource(ctx)
+				return
+			}
+		}
 		resp.Diagnostics.AddError("Client Error", fmt.Sprintf("Unable to read project (id=%s, name=%s), got error: %s", data.Id.ValueString(), data.Name.ValueString(), err))
 		return
 	}
@@ -401,4 +413,29 @@ func defaultEnvironmentForProject(ctx context.Context, client graphql.Client, pr
 	})
 
 	return &project, &project.Environments.Edges[0].Node, nil
+}
+
+// projectGoneFromWorkspace reports whether projectId is missing from the
+// projects the token can list in workspaceId. An error means the listing
+// itself failed (for example a project token, or a token that lost access),
+// so nothing can be concluded.
+func projectGoneFromWorkspace(ctx context.Context, client graphql.Client, workspaceId, projectId string) (bool, error) {
+	var after *string
+	for page := 0; page < 100; page++ {
+		resp, err := listWorkspaceProjects(ctx, client, workspaceId, after)
+		if err != nil {
+			return false, err
+		}
+		for _, edge := range resp.Projects.Edges {
+			if edge.Node.Id == projectId {
+				return false, nil
+			}
+		}
+		if !resp.Projects.PageInfo.HasNextPage {
+			return true, nil
+		}
+		cursor := resp.Projects.PageInfo.EndCursor
+		after = &cursor
+	}
+	return false, fmt.Errorf("workspace %s lists more than 100 pages of projects", workspaceId)
 }
