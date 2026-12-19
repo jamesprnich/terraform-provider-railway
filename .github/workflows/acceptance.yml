@@ -8,16 +8,34 @@ on:
         default: ''
 permissions:
   contents: read
+# One run at a time, shared with release-check.yml.
+concurrency:
+  group: railway-acceptance
+  cancel-in-progress: false
+env:
+  # Goes into every Railway project name; see scripts/release-check/cleanup-run.sh.
+  RAILWAY_TEST_RUN_TAG: r${{ github.run_id }}-${{ github.run_attempt }}-
 jobs:
   acceptance:
     name: Acceptance Tests
     runs-on: ubuntu-latest
-    # Railway credentials; only main and v* tags may use this environment.
+    # Railway credentials. Run from main only, so they only run merged code.
     environment: acceptance-tests
     timeout-minutes: 60
     steps:
+      - name: Only main
+        id: ref
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$REF" != "refs/heads/main" ]; then
+            echo "::error::Run the acceptance tests from main, not $REF."
+            exit 1
+          fi
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Install Go
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
@@ -31,17 +49,26 @@ jobs:
       - name: Install deps
         run: go mod download
       - name: Run acceptance tests
+        timeout-minutes: 50
         env:
           TF_ACC: 1
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
           RAILWAY_TEST_WORKSPACE_ID: ${{ secrets.RAILWAY_TEST_WORKSPACE_ID }}
           TF_ACC_PROVIDER_NAMESPACE: jamesprnich
           TF_ACC_PROVIDER_HOST: registry.opentofu.org
+          RAILWAY_TEST_FIXTURE_FILE: ${{ runner.temp }}/railway-tf-acc-fixtures.json
           TEST_PATTERN: ${{ inputs.test_pattern }}
         run: |
           export TF_ACC_TERRAFORM_PATH="$(which tofu)"
           if [ -n "$TEST_PATTERN" ]; then
-            go test -v -cover -timeout 50m -run "$TEST_PATTERN" ./internal/provider/
+            go test -v -cover -timeout 45m -run "$TEST_PATTERN" ./internal/provider/
           else
-            go test -v -cover -timeout 50m ./internal/provider/
+            go test -v -cover -timeout 45m ./internal/provider/
           fi
+      - name: Delete this run's leftover projects
+        if: always() && steps.ref.outcome == 'success'
+        timeout-minutes: 5
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_TEST_WORKSPACE_ID: ${{ secrets.RAILWAY_TEST_WORKSPACE_ID }}
+        run: scripts/release-check/cleanup-run.sh

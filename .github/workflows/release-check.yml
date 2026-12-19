@@ -3,26 +3,26 @@ name: Release check
 # The release gate. Nothing is published unless this workflow succeeded on
 # the exact commit being tagged: release.yml checks for it. See RELEASING.md.
 #
-# Runs on:
-#   - a release-candidate tag (v1.2.3-rc.1), and
-#   - a manual run from main (Actions > Release check > Run workflow).
-# Railway credentials come from the "acceptance-tests" environment, which
-# only main and v* tags may use.
+# Runs only by hand, from main (Actions > Release check > Run workflow), so
+# the Railway credentials only ever run reviewed, merged code. They come
+# from the "acceptance-tests" environment.
 
 on:
-  push:
-    tags:
-      - 'v*-rc*'
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# Acceptance runs create real Railway projects; run one release check at a
-# time and never cancel one half-way (it would leave resources behind).
+# Acceptance runs create real Railway projects: one run at a time, shared
+# with acceptance.yml, and never cancelled half-way.
 concurrency:
-  group: release-check
+  group: railway-acceptance
   cancel-in-progress: false
+
+env:
+  # Goes into the name of every Railway project this run creates, so the
+  # cleanup steps delete exactly this run's leftovers.
+  RAILWAY_TEST_RUN_TAG: r${{ github.run_id }}-${{ github.run_attempt }}-
 
 jobs:
   ref:
@@ -30,14 +30,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Only main or a release-candidate tag
+      - name: Only main
         env:
           REF: ${{ github.ref }}
         run: |
-          case "$REF" in
-            refs/heads/main|refs/tags/v*-rc*) echo "Release check for $REF at $GITHUB_SHA" ;;
-            *) echo "::error::Run the release check from main or a v*-rc* tag, not $REF."; exit 1 ;;
-          esac
+          if [ "$REF" != "refs/heads/main" ]; then
+            echo "::error::Run the release check from main, not $REF."
+            exit 1
+          fi
+          echo "Release check for $REF at $GITHUB_SHA"
 
   checks:
     name: Build, lint and unit tests
@@ -47,6 +48,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Install Go
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
@@ -89,6 +92,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Install Go
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
@@ -109,10 +114,12 @@ jobs:
             exit 1
           fi
       - name: Run every acceptance test
+        timeout-minutes: 50
         env:
           TF_ACC: '1'
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
           RAILWAY_TEST_WORKSPACE_ID: ${{ secrets.RAILWAY_TEST_WORKSPACE_ID }}
+          RAILWAY_TEST_FIXTURE_FILE: ${{ runner.temp }}/railway-tf-acc-fixtures.json
           TF_ACC_PROVIDER_NAMESPACE: jamesprnich
           TF_ACC_PROVIDER_HOST: registry.opentofu.org
         run: |
@@ -121,7 +128,7 @@ jobs:
           unset RAILWAY_TEST_PROJECT_ID RAILWAY_TEST_ENVIRONMENT_ID
           export TF_ACC_TERRAFORM_PATH="$(which tofu)"
           set -o pipefail
-          go test -v -count=1 -timeout 50m -run '^TestAcc' ./internal/provider/ 2>&1 | tee acceptance.log
+          go test -v -count=1 -timeout 45m -run '^TestAcc' ./internal/provider/ 2>&1 | tee acceptance.log
       - name: Check skips and required tests
         if: always()
         run: |
@@ -131,6 +138,13 @@ jobs:
             TestAccEdgeRulesResource \
             TestAccOriginLock_httpRequests \
             TestAccOriginLock_removeRailwayDomain
+      - name: Delete this run's leftover projects
+        if: always()
+        timeout-minutes: 5
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_TEST_WORKSPACE_ID: ${{ secrets.RAILWAY_TEST_WORKSPACE_ID }}
+        run: scripts/release-check/cleanup-run.sh
 
   upgrade:
     name: Upgrade from the previous release
@@ -141,6 +155,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Install Go
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
@@ -152,6 +168,7 @@ jobs:
           tofu_version: 1.11.8
           tofu_wrapper: false
       - name: Upgrade test
+        timeout-minutes: 20
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
           RAILWAY_TEST_WORKSPACE_ID: ${{ secrets.RAILWAY_TEST_WORKSPACE_ID }}
@@ -159,6 +176,13 @@ jobs:
         run: |
           unset RAILWAY_TEST_PROJECT_ID RAILWAY_TEST_ENVIRONMENT_ID
           scripts/release-check/upgrade-test.sh
+      - name: Delete this run's leftover projects
+        if: always()
+        timeout-minutes: 5
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_TEST_WORKSPACE_ID: ${{ secrets.RAILWAY_TEST_WORKSPACE_ID }}
+        run: scripts/release-check/cleanup-run.sh
 
   passed:
     name: Release check passed

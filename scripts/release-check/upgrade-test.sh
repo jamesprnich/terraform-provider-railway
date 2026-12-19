@@ -12,6 +12,7 @@
 #   PREVIOUS_VERSION            optional; default: the latest published release
 #   GITHUB_REPOSITORY           optional; owner/name used to find that release
 #   GITHUB_TOKEN                optional; authenticates that lookup
+#   RAILWAY_TEST_RUN_TAG        optional; put into the project name (see cleanup-run.sh)
 # With a project token, set RAILWAY_TEST_PROJECT_ID and
 # RAILWAY_TEST_ENVIRONMENT_ID instead of RAILWAY_TEST_WORKSPACE_ID: the test
 # then works inside that project. Railway does not let a project token
@@ -46,7 +47,7 @@ PREVIOUS_VERSION="${PREVIOUS_VERSION#v}"
 echo "Upgrade test: $PREVIOUS_VERSION -> this commit ($(git -C "$ROOT" rev-parse --short HEAD))"
 
 WORK="$(mktemp -d)"
-NAME="tf-upgrade-$(head -c 4 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+NAME="tf-upgrade-${RAILWAY_TEST_RUN_TAG:-}$(head -c 4 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 TF_VARS=(-var "name=$NAME" -var "project_id=$PROJECT_ID" -var "environment_id=$ENVIRONMENT_ID" -var "workspace_id=$WORKSPACE_ID")
 
 gql() { # gql <query> <variables-json>

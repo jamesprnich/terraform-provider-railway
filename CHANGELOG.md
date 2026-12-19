@@ -55,7 +55,7 @@ A project token cannot rename a service (`serviceUpdate`), rename or delete a vo
 
 ### Release process
 
-* **Release gate.** A release is published only after the new Release check workflow (`release-check.yml`) has passed on the exact tagged commit: build, lint, unit tests, every acceptance test against Railway with only the listed skips allowed, the live origin-lock HTTP test, and an upgrade test from the previous published release (nothing destroyed or replaced, the next plan empty). `release.yml` checks for that run before publishing and ignores release-candidate tags. See `RELEASING.md`.
+* **Release gate.** A release is published only after the new Release check workflow (`release-check.yml`) has passed on the exact tagged commit: build, lint, unit tests, every acceptance test against Railway with only the listed skips allowed, the live origin-lock HTTP test, and an upgrade test from the previous published release (nothing destroyed or replaced, the next plan empty). The check runs by hand from `main` only; every Railway project it creates carries the run's id and is deleted at the end even if the run is cancelled. `release.yml` publishes only a commit on `main` with a successful check that started after the latest release, and its signing job uses a `release` environment. See `RELEASING.md`.
 
 ### Tests
 

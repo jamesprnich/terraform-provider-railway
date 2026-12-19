@@ -16,10 +16,10 @@ func TestAccProjectResourceDefault(t *testing.T) {
 		Steps: []resource.TestStep{
 			// Create and Read testing
 			{
-				Config: testAccProjectResourceConfigDefault("todo-app"),
+				Config: testAccProjectResourceConfigDefault(testAccName("todo-app")),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestMatchResourceAttr("railway_project.test", "id", uuidRegex()),
-					resource.TestCheckResourceAttr("railway_project.test", "name", "todo-app"),
+					resource.TestCheckResourceAttr("railway_project.test", "name", testAccName("todo-app")),
 					resource.TestCheckResourceAttr("railway_project.test", "workspace_id", testAccWorkspaceId),
 					resource.TestCheckResourceAttr("railway_project.test", "description", ""),
 					resource.TestCheckResourceAttr("railway_project.test", "private", "true"),
@@ -36,10 +36,10 @@ func TestAccProjectResourceDefault(t *testing.T) {
 			},
 			// Update with default values
 			{
-				Config: testAccProjectResourceConfigDefault("todo-app"),
+				Config: testAccProjectResourceConfigDefault(testAccName("todo-app")),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestMatchResourceAttr("railway_project.test", "id", uuidRegex()),
-					resource.TestCheckResourceAttr("railway_project.test", "name", "todo-app"),
+					resource.TestCheckResourceAttr("railway_project.test", "name", testAccName("todo-app")),
 					resource.TestCheckResourceAttr("railway_project.test", "workspace_id", testAccWorkspaceId),
 					resource.TestCheckResourceAttr("railway_project.test", "description", ""),
 					resource.TestCheckResourceAttr("railway_project.test", "private", "true"),
@@ -50,10 +50,10 @@ func TestAccProjectResourceDefault(t *testing.T) {
 			},
 			// Update and Read testing
 			{
-				Config: testAccProjectResourceConfigNonDefault("nue-todo-app", "production"),
+				Config: testAccProjectResourceConfigNonDefault(testAccName("nue-todo-app"), "production"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestMatchResourceAttr("railway_project.test", "id", uuidRegex()),
-					resource.TestCheckResourceAttr("railway_project.test", "name", "nue-todo-app"),
+					resource.TestCheckResourceAttr("railway_project.test", "name", testAccName("nue-todo-app")),
 					resource.TestCheckResourceAttr("railway_project.test", "workspace_id", testAccWorkspaceId),
 					resource.TestCheckResourceAttr("railway_project.test", "description", "nice project"),
 					resource.TestCheckResourceAttr("railway_project.test", "private", "false"),
@@ -82,10 +82,10 @@ func TestAccProjectResourceNonDefault(t *testing.T) {
 		Steps: []resource.TestStep{
 			// Create and Read testing
 			{
-				Config: testAccProjectResourceConfigNonDefault("todo-app", "staging"),
+				Config: testAccProjectResourceConfigNonDefault(testAccName("todo-app"), "staging"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestMatchResourceAttr("railway_project.test", "id", uuidRegex()),
-					resource.TestCheckResourceAttr("railway_project.test", "name", "todo-app"),
+					resource.TestCheckResourceAttr("railway_project.test", "name", testAccName("todo-app")),
 					resource.TestCheckResourceAttr("railway_project.test", "workspace_id", testAccWorkspaceId),
 					resource.TestCheckResourceAttr("railway_project.test", "description", "nice project"),
 					resource.TestCheckResourceAttr("railway_project.test", "private", "false"),
@@ -102,10 +102,10 @@ func TestAccProjectResourceNonDefault(t *testing.T) {
 			},
 			// Update with same values
 			{
-				Config: testAccProjectResourceConfigNonDefault("todo-app", "staging"),
+				Config: testAccProjectResourceConfigNonDefault(testAccName("todo-app"), "staging"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestMatchResourceAttr("railway_project.test", "id", uuidRegex()),
-					resource.TestCheckResourceAttr("railway_project.test", "name", "todo-app"),
+					resource.TestCheckResourceAttr("railway_project.test", "name", testAccName("todo-app")),
 					resource.TestCheckResourceAttr("railway_project.test", "workspace_id", testAccWorkspaceId),
 					resource.TestCheckResourceAttr("railway_project.test", "description", "nice project"),
 					resource.TestCheckResourceAttr("railway_project.test", "private", "false"),
@@ -116,10 +116,10 @@ func TestAccProjectResourceNonDefault(t *testing.T) {
 			},
 			// Update with null values
 			{
-				Config: testAccProjectResourceConfigDefaultEnvironmentName("nue-todo-app", "staging"),
+				Config: testAccProjectResourceConfigDefaultEnvironmentName(testAccName("nue-todo-app"), "staging"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestMatchResourceAttr("railway_project.test", "id", uuidRegex()),
-					resource.TestCheckResourceAttr("railway_project.test", "name", "nue-todo-app"),
+					resource.TestCheckResourceAttr("railway_project.test", "name", testAccName("nue-todo-app")),
 					resource.TestCheckResourceAttr("railway_project.test", "workspace_id", testAccWorkspaceId),
 					resource.TestCheckResourceAttr("railway_project.test", "description", ""),
 					resource.TestCheckResourceAttr("railway_project.test", "private", "true"),
@@ -147,7 +147,7 @@ func TestAccProjectResource_disappears(t *testing.T) {
 		CheckDestroy:             testAccCheckProjectDestroy,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccProjectResourceConfigDefault("disappears-test"),
+				Config: testAccProjectResourceConfigDefault(testAccName("disappears-test")),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestMatchResourceAttr("railway_project.test", "id", uuidRegex()),
 					testAccCheckProjectDisappears("railway_project.test"),

@@ -7,6 +7,8 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -41,10 +43,30 @@ func testAccPreCheck(t *testing.T) {
 	}
 }
 
+// testAccRunTag, from RAILWAY_TEST_RUN_TAG, goes into the name of every
+// project an acceptance run creates (CI sets it to the workflow run's id).
+// A cleanup step that always runs can then delete exactly that run's
+// leftovers, even when the test process was killed.
+var testAccRunTag = os.Getenv("RAILWAY_TEST_RUN_TAG")
+
+var testAccRunTagPattern = regexp.MustCompile(`^[a-z0-9-]*$`)
+
+// testAccName returns the name for a project or service an acceptance test
+// creates: "tf-acc-", the run tag, then name.
+func testAccName(name string) string {
+	return "tf-acc-" + testAccRunTag + name
+}
+
 // testFixtureFile is the path where we persist fixture IDs between test runs.
 // If the test process crashes, the next run reads this file and cleans up
-// the orphaned project before creating a new one.
-var testFixtureFile = filepath.Join(os.TempDir(), "railway-tf-acc-fixtures.json")
+// the orphaned project before creating a new one. RAILWAY_TEST_FIXTURE_FILE
+// overrides the path.
+var testFixtureFile = func() string {
+	if p := os.Getenv("RAILWAY_TEST_FIXTURE_FILE"); p != "" {
+		return p
+	}
+	return filepath.Join(os.TempDir(), "railway-tf-acc-fixtures.json")
+}()
 
 type testFixtures struct {
 	ProjectId string `json:"project_id"`
@@ -79,6 +101,23 @@ func cleanupOrphanedFixtures(ctx context.Context, client graphql.Client) {
 		return
 	}
 
+	// Delete only a project this harness made: the file could be stale, or
+	// written by someone else, and the token may reach other projects.
+	got, err := getProject(ctx, client, prev.ProjectId)
+	if err != nil {
+		if !isNotFound(err) {
+			log.Printf("TestMain: WARNING — could not read orphaned project %s, leaving it: %s", prev.ProjectId, err)
+		}
+		removeFixtureFile()
+		return
+	}
+	ws := got.Project.Workspace
+	if !strings.HasPrefix(got.Project.Name, "tf-acc-") || ws == nil || ws.Id != testAccWorkspaceId {
+		log.Printf("TestMain: WARNING — fixture file names project %s, which is not a tf-acc- project in workspace %s; not deleting it", prev.ProjectId, testAccWorkspaceId)
+		removeFixtureFile()
+		return
+	}
+
 	log.Printf("TestMain: found orphaned fixture file — cleaning up project %s", prev.ProjectId)
 	_, err = deleteProject(ctx, client, prev.ProjectId)
 	if err != nil && !isNotFound(err) {
@@ -109,6 +148,9 @@ func TestMain(m *testing.M) {
 	if testAccWorkspaceId == "" {
 		log.Fatal("RAILWAY_TEST_WORKSPACE_ID must be set for acceptance tests")
 	}
+	if !testAccRunTagPattern.MatchString(testAccRunTag) {
+		log.Fatal("RAILWAY_TEST_RUN_TAG may only hold lower-case letters, digits and '-'")
+	}
 
 	ctx := context.Background()
 	client := testAccNewClient()
@@ -117,7 +159,7 @@ func TestMain(m *testing.M) {
 	cleanupOrphanedFixtures(ctx, client)
 
 	// Create test project with a unique name.
-	testAccProjectName = fmt.Sprintf("tf-acc-%d", time.Now().Unix())
+	testAccProjectName = testAccName(fmt.Sprintf("%d", time.Now().Unix()))
 	projectResp, err := createProject(ctx, client, ProjectCreateInput{
 		Name:                   testAccProjectName,
 		DefaultEnvironmentName: "production",

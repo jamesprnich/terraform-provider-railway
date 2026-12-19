@@ -15,34 +15,61 @@ works against Railway itself.
 | Upgrade from the previous release | [`scripts/release-check/upgrade-test.sh`](scripts/release-check/upgrade-test.sh) applies a typical configuration with the latest published release, switches to this commit's provider with the CHANGELOG's upgrade steps, and requires that the plan destroys or replaces nothing and that the plan after apply is empty. |
 | Release check passed | Succeeds only when every job above succeeded. |
 
-`.github/workflows/release.yml` publishes on a `v*` tag. Its first job looks
-up the Release check runs for the tagged commit through the GitHub API and
-refuses to publish unless one succeeded on that same commit.
+The release check runs only by hand from `main`, so the Railway token only
+ever runs reviewed, merged code. Every Railway project a run creates has the
+run's id in its name, and a final step deletes that run's projects even when
+the run was cancelled or timed out. Nothing else in the workspace is touched.
 
-### Credentials
+`.github/workflows/release.yml` publishes on a `v*` tag. Before publishing it
+checks, through the GitHub API, that:
 
-The Railway jobs use the GitHub environment **`acceptance-tests`**, which only
-`main` and `v*` tags may use. It holds two secrets:
+- the tagged commit is on `main`, and
+- a Release check run from `main` succeeded on that same commit, and started
+  after the latest published release (so its upgrade test started from that
+  release).
+
+These checks catch mistakes. They are not a security boundary on their own,
+because a workflow runs from the commit it was started on: the repository
+settings below are what stop someone with write access from running their
+own code with the secrets.
+
+### Repository settings
+
+An admin sets these up once:
+
+| Setting | Value |
+|---|---|
+| Environment **`acceptance-tests`** | Deployment branches: `main` only. Required reviewer: a maintainer, who checks the run is on `main` before approving. Secrets: `RAILWAY_TOKEN` and `RAILWAY_TEST_WORKSPACE_ID` (below). |
+| Environment **`release`** | Deployment tags: `v*`. Required reviewer: a maintainer. Secrets: `GPG_PRIVATE_KEY` and `PASSPHRASE`, moved here from the repository secrets. |
+| Tag ruleset on `refs/tags/v*` | Only maintainers may create these tags; nobody may move or delete them. |
+| Branch protection on `main` | Pull request with an approving review, the `CI passed` check, no force-push. |
+| Repository and organisation secrets | No Railway token or signing key outside the two environments above. |
+
+Railway credentials:
 
 | Secret | Value |
 |---|---|
-| `RAILWAY_TOKEN` | A Railway **workspace** token for a workspace used only for these tests. The suite creates and deletes projects, environments, volumes and buckets there. |
+| `RAILWAY_TOKEN` | A Railway **workspace** token. Use a workspace that holds nothing but these tests: the token can reach every project in its workspace. The suite creates and deletes projects, environments, volumes and buckets there. Prefer a short-lived token, deleted after the run. |
 | `RAILWAY_TEST_WORKSPACE_ID` | That workspace's id. |
+
+While the test workspace is shared with other projects, keep the
+workspace-level tests in `allowed-skips.txt` (notification rules, SSH keys,
+trusted domains): they change settings for the whole workspace.
 
 ## Making a release
 
 1. Merge everything for the release to `main`, including a `## X.Y.Z`
    section in `CHANGELOG.md` (the release workflow refuses a tag without
    one).
-2. Run the release check on that commit, either:
-   - push a release-candidate tag: `git tag vX.Y.Z-rc.1 && git push origin vX.Y.Z-rc.1`, or
-   - in GitHub, **Actions > Release check > Run workflow** on `main`.
+2. In GitHub, **Actions > Release check > Run workflow** on `main`, and
+   approve the `acceptance-tests` deployment.
 3. Wait for **Release check passed**. It takes about 30 minutes. If it fails,
-   fix the cause on `main` and run it again on the new commit.
-4. Tag the same commit and push the tag:
+   fix the cause on `main` and run it again on the new commit. If `main`
+   moved while it ran, release the commit the check ran on.
+4. Tag the commit the check ran on and push the tag:
    `git tag vX.Y.Z <sha> && git push origin vX.Y.Z`.
-5. The release workflow checks the gate, runs its pre-release checks and
-   publishes the signed release that the OpenTofu and Terraform registries
+5. The release workflow checks the gate, runs its pre-release checks, waits
+   for approval of the `release` deployment and publishes the signed release that the OpenTofu and Terraform registries
    read.
 
 If step 5 refuses because the check had not passed yet, run the check on
