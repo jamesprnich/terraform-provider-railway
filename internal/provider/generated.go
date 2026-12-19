@@ -2138,6 +2138,18 @@ func (v *__listServiceDomainsInput) GetServiceId() string { return v.ServiceId }
 // GetProjectId returns __listServiceDomainsInput.ProjectId, and is useful for accessing the field via an interface.
 func (v *__listServiceDomainsInput) GetProjectId() string { return v.ProjectId }
 
+// __listWorkspaceProjectsInput is used internally by genqlient
+type __listWorkspaceProjectsInput struct {
+	WorkspaceId string  `json:"workspaceId"`
+	After       *string `json:"after"`
+}
+
+// GetWorkspaceId returns __listWorkspaceProjectsInput.WorkspaceId, and is useful for accessing the field via an interface.
+func (v *__listWorkspaceProjectsInput) GetWorkspaceId() string { return v.WorkspaceId }
+
+// GetAfter returns __listWorkspaceProjectsInput.After, and is useful for accessing the field via an interface.
+func (v *__listWorkspaceProjectsInput) GetAfter() *string { return v.After }
+
 // __redeployServiceInstanceInput is used internally by genqlient
 type __redeployServiceInstanceInput struct {
 	EnvironmentId string `json:"environmentId"`
@@ -6350,6 +6362,69 @@ func (v *listServiceDomainsResponse) GetDomains() listServiceDomainsDomainsAllDo
 	return v.Domains
 }
 
+// listWorkspaceProjectsProjectsQueryProjectsConnection includes the requested fields of the GraphQL type QueryProjectsConnection.
+type listWorkspaceProjectsProjectsQueryProjectsConnection struct {
+	Edges    []listWorkspaceProjectsProjectsQueryProjectsConnectionEdgesQueryProjectsConnectionEdge `json:"edges"`
+	PageInfo listWorkspaceProjectsProjectsQueryProjectsConnectionPageInfo                           `json:"pageInfo"`
+}
+
+// GetEdges returns listWorkspaceProjectsProjectsQueryProjectsConnection.Edges, and is useful for accessing the field via an interface.
+func (v *listWorkspaceProjectsProjectsQueryProjectsConnection) GetEdges() []listWorkspaceProjectsProjectsQueryProjectsConnectionEdgesQueryProjectsConnectionEdge {
+	return v.Edges
+}
+
+// GetPageInfo returns listWorkspaceProjectsProjectsQueryProjectsConnection.PageInfo, and is useful for accessing the field via an interface.
+func (v *listWorkspaceProjectsProjectsQueryProjectsConnection) GetPageInfo() listWorkspaceProjectsProjectsQueryProjectsConnectionPageInfo {
+	return v.PageInfo
+}
+
+// listWorkspaceProjectsProjectsQueryProjectsConnectionEdgesQueryProjectsConnectionEdge includes the requested fields of the GraphQL type QueryProjectsConnectionEdge.
+type listWorkspaceProjectsProjectsQueryProjectsConnectionEdgesQueryProjectsConnectionEdge struct {
+	Node listWorkspaceProjectsProjectsQueryProjectsConnectionEdgesQueryProjectsConnectionEdgeNodeProject `json:"node"`
+}
+
+// GetNode returns listWorkspaceProjectsProjectsQueryProjectsConnectionEdgesQueryProjectsConnectionEdge.Node, and is useful for accessing the field via an interface.
+func (v *listWorkspaceProjectsProjectsQueryProjectsConnectionEdgesQueryProjectsConnectionEdge) GetNode() listWorkspaceProjectsProjectsQueryProjectsConnectionEdgesQueryProjectsConnectionEdgeNodeProject {
+	return v.Node
+}
+
+// listWorkspaceProjectsProjectsQueryProjectsConnectionEdgesQueryProjectsConnectionEdgeNodeProject includes the requested fields of the GraphQL type Project.
+type listWorkspaceProjectsProjectsQueryProjectsConnectionEdgesQueryProjectsConnectionEdgeNodeProject struct {
+	Id string `json:"id"`
+}
+
+// GetId returns listWorkspaceProjectsProjectsQueryProjectsConnectionEdgesQueryProjectsConnectionEdgeNodeProject.Id, and is useful for accessing the field via an interface.
+func (v *listWorkspaceProjectsProjectsQueryProjectsConnectionEdgesQueryProjectsConnectionEdgeNodeProject) GetId() string {
+	return v.Id
+}
+
+// listWorkspaceProjectsProjectsQueryProjectsConnectionPageInfo includes the requested fields of the GraphQL type PageInfo.
+type listWorkspaceProjectsProjectsQueryProjectsConnectionPageInfo struct {
+	HasNextPage bool   `json:"hasNextPage"`
+	EndCursor   string `json:"endCursor"`
+}
+
+// GetHasNextPage returns listWorkspaceProjectsProjectsQueryProjectsConnectionPageInfo.HasNextPage, and is useful for accessing the field via an interface.
+func (v *listWorkspaceProjectsProjectsQueryProjectsConnectionPageInfo) GetHasNextPage() bool {
+	return v.HasNextPage
+}
+
+// GetEndCursor returns listWorkspaceProjectsProjectsQueryProjectsConnectionPageInfo.EndCursor, and is useful for accessing the field via an interface.
+func (v *listWorkspaceProjectsProjectsQueryProjectsConnectionPageInfo) GetEndCursor() string {
+	return v.EndCursor
+}
+
+// listWorkspaceProjectsResponse is returned by listWorkspaceProjects on success.
+type listWorkspaceProjectsResponse struct {
+	// Gets all projects for a user or workspace.
+	Projects listWorkspaceProjectsProjectsQueryProjectsConnection `json:"projects"`
+}
+
+// GetProjects returns listWorkspaceProjectsResponse.Projects, and is useful for accessing the field via an interface.
+func (v *listWorkspaceProjectsResponse) GetProjects() listWorkspaceProjectsProjectsQueryProjectsConnection {
+	return v.Projects
+}
+
 // redeployServiceInstanceResponse is returned by redeployServiceInstance on success.
 type redeployServiceInstanceResponse struct {
 	// Redeploy a service instance
@@ -9606,6 +9681,50 @@ fragment ServiceDomain on ServiceDomain {
 	var err error
 
 	var data listServiceDomainsResponse
+	resp := &graphql.Response{Data: &data}
+
+	err = client.MakeRequest(
+		ctx,
+		req,
+		resp,
+	)
+
+	return &data, err
+}
+
+// Used to confirm a project is gone when Railway answers a read of it with
+// "Not Authorized" (see projectGoneFromWorkspace).
+func listWorkspaceProjects(
+	ctx context.Context,
+	client graphql.Client,
+	workspaceId string,
+	after *string,
+) (*listWorkspaceProjectsResponse, error) {
+	req := &graphql.Request{
+		OpName: "listWorkspaceProjects",
+		Query: `
+query listWorkspaceProjects ($workspaceId: String!, $after: String) {
+	projects(workspaceId: $workspaceId, first: 100, after: $after) {
+		edges {
+			node {
+				id
+			}
+		}
+		pageInfo {
+			hasNextPage
+			endCursor
+		}
+	}
+}
+`,
+		Variables: &__listWorkspaceProjectsInput{
+			WorkspaceId: workspaceId,
+			After:       after,
+		},
+	}
+	var err error
+
+	var data listWorkspaceProjectsResponse
 	resp := &graphql.Response{Data: &data}
 
 	err = client.MakeRequest(

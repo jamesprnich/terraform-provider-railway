@@ -50,3 +50,23 @@ mutation updateProject(
 mutation deleteProject($id: String!) {
   projectDelete(id: $id)
 }
+
+# Used to confirm a project is gone when Railway answers a read of it with
+# "Not Authorized" (see projectGoneFromWorkspace).
+query listWorkspaceProjects(
+  $workspaceId: String!
+  # @genqlient(pointer: true)
+  $after: String
+) {
+  projects(workspaceId: $workspaceId, first: 100, after: $after) {
+    edges {
+      node {
+        id
+      }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+  }
+}

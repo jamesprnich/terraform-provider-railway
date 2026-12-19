@@ -230,6 +230,11 @@ func retryOnCooldownContext(ctx context.Context, timeout time.Duration, f func()
 	})
 }
 
+// isNotAuthorized returns true for Railway's "Not Authorized" answer.
+func isNotAuthorized(err error) bool {
+	return err != nil && strings.Contains(strings.ToLower(err.Error()), "not authorized")
+}
+
 // isTransientDeleteFailure returns true for Railway's "Failed to delete
 // service domain, please try again" and "Failed to delete custom domain,
 // please try again": a delete that failed on Railway's side and succeeds when
