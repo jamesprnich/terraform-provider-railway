@@ -8,7 +8,7 @@ on:
         default: ''
 permissions:
   contents: read
-# One run at a time, shared with release-check.yml.
+# One run at a time, shared with full-test-suite.yml.
 concurrency:
   group: railway-acceptance
   cancel-in-progress: false
@@ -19,19 +19,10 @@ jobs:
   acceptance:
     name: Acceptance Tests
     runs-on: ubuntu-latest
-    # Railway credentials. Run from main only, so they only run merged code.
+    # Railway credentials; each run waits for a reviewer's approval.
     environment: acceptance-tests
     timeout-minutes: 60
     steps:
-      - name: Only main
-        id: ref
-        env:
-          REF: ${{ github.ref }}
-        run: |
-          if [ "$REF" != "refs/heads/main" ]; then
-            echo "::error::Run the acceptance tests from main, not $REF."
-            exit 1
-          fi
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -66,7 +57,7 @@ jobs:
             go test -v -cover -timeout 45m ./internal/provider/
           fi
       - name: Delete this run's leftover projects
-        if: always() && steps.ref.outcome == 'success'
+        if: always()
         timeout-minutes: 5
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}

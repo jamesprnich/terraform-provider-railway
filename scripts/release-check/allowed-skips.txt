@@ -1,6 +1,6 @@
-# Acceptance tests the release check allows to skip, one per line:
+# Acceptance tests the full test suite allows to skip, one per line:
 #   <test name> | <why it cannot run against Railway>
-# Any other skipped acceptance test fails the release check. Remove a line
+# Any other skipped acceptance test fails the full test suite. Remove a line
 # as soon as its test can run.
 
 # Railway's API cannot support these checks; unit tests cover them.

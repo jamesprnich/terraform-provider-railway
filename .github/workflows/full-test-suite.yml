@@ -1,11 +1,12 @@
-name: Release check
+name: Full test suite
 
-# The release gate. Nothing is published unless this workflow succeeded on
-# the exact commit being tagged: release.yml checks for it. See RELEASING.md.
-#
-# Runs only by hand, from main (Actions > Release check > Run workflow), so
-# the Railway credentials only ever run reviewed, merged code. They come
-# from the "acceptance-tests" environment.
+# The full test suite: build, lint, unit tests, every acceptance test
+# against Railway, the live origin-lock tests and the upgrade test from the
+# latest release. It runs only when started by hand (Actions > Full test
+# suite > Run workflow), on any branch, and its Railway jobs wait for a
+# reviewer to approve the "acceptance-tests" environment, which holds the
+# Railway credentials. A release is published only from a commit on which
+# this workflow passed (release.yml). See RELEASING.md.
 
 on:
   workflow_dispatch:
@@ -13,8 +14,8 @@ on:
 permissions:
   contents: read
 
-# Acceptance runs create real Railway projects: one run at a time, shared
-# with acceptance.yml, and never cancelled half-way.
+# Runs create real Railway projects: one run at a time, shared with
+# acceptance.yml. A cancelled run still deletes its projects (below).
 concurrency:
   group: railway-acceptance
   cancel-in-progress: false
@@ -25,24 +26,8 @@ env:
   RAILWAY_TEST_RUN_TAG: r${{ github.run_id }}-${{ github.run_attempt }}-
 
 jobs:
-  ref:
-    name: Check the ref
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - name: Only main
-        env:
-          REF: ${{ github.ref }}
-        run: |
-          if [ "$REF" != "refs/heads/main" ]; then
-            echo "::error::Run the release check from main, not $REF."
-            exit 1
-          fi
-          echo "Release check for $REF at $GITHUB_SHA"
-
   checks:
     name: Build, lint and unit tests
-    needs: ref
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -185,7 +170,7 @@ jobs:
         run: scripts/release-check/cleanup-run.sh
 
   passed:
-    name: Release check passed
+    name: Full test suite passed
     needs: [checks, acceptance, upgrade]
     if: always()
     runs-on: ubuntu-latest
@@ -197,5 +182,5 @@ jobs:
         run: |
           echo "Results: $RESULTS"
           for r in $RESULTS; do
-            [ "$r" = "success" ] || { echo "::error::A release check job did not succeed."; exit 1; }
+            [ "$r" = "success" ] || { echo "::error::A job of the full test suite did not succeed."; exit 1; }
           done

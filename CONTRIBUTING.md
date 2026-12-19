@@ -83,7 +83,7 @@ The provider tracks the Railway GraphQL schema version. To check for schema drif
 
 ## Releasing
 
-See [RELEASING.md](RELEASING.md): a release is published only after the release check passes on the exact commit, and every new resource or behaviour change adds an acceptance test.
+See [RELEASING.md](RELEASING.md). Pull requests run build, lint and unit tests. The **Full test suite** workflow (every acceptance test against Railway, plus an upgrade test) is started by a maintainer when a change warrants it, and always before a release: a release is published only after it passes on the exact commit. Every new resource or behaviour change adds an acceptance test.
 
 ## Documentation
 

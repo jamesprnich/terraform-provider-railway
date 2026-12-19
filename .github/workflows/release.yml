@@ -6,10 +6,10 @@ on:
 # Each job gets only what it needs; only goreleaser can write.
 permissions: {}
 jobs:
-  # The release gate: publish only a commit on which the Release check
-  # workflow (release-check.yml) has succeeded. See RELEASING.md.
+  # The release gate: publish only a commit on main on which the Full test
+  # suite workflow (full-test-suite.yml) has succeeded. See RELEASING.md.
   gate:
-    name: Release check passed on this commit
+    name: Full test suite passed on this commit
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -28,31 +28,32 @@ jobs:
             echo "::error::$GITHUB_REF_NAME points at $GITHUB_SHA, which is not on main. Tag a commit on main."
             exit 1
           fi
-      - name: Find a successful release check for the tagged commit
+      - name: Find a successful full test suite run for the tagged commit
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          # The check must have started after the latest published release,
-          # so its upgrade test started from that release.
+          # The run must be on this exact commit (from any branch: the code is
+          # the same) and have started after the latest published release, so
+          # its upgrade test started from that release.
           if ! since="$(gh api "repos/$REPO/releases/latest" --jq '.published_at' 2>latest.err)"; then
             # No release yet is fine; any other failure must not skip the check.
             grep -q 'HTTP 404' latest.err || { cat latest.err; exit 1; }
             since=""
           fi
           echo "Latest published release: ${since:-none}"
-          runs="$(gh api "repos/$REPO/actions/workflows/release-check.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=100" |
+          runs="$(gh api "repos/$REPO/actions/workflows/full-test-suite.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=100" |
             jq --arg repo "$REPO" --arg since "${since:-}" \
               '[.workflow_runs[]
-                | select(.event == "workflow_dispatch" and .head_branch == "main")
+                | select(.event == "workflow_dispatch")
                 | select(.head_repository.full_name == $repo)
                 | select($since == "" or .run_started_at > $since)
                 | .html_url]')"
           if [ "$(jq 'length' <<<"$runs")" -eq 0 ]; then
-            echo "::error::No successful Release check run from main for $GITHUB_SHA since the latest release. Run it on this commit (see RELEASING.md), then re-run this workflow."
+            echo "::error::No successful Full test suite run for $GITHUB_SHA since the latest release. Run it on this commit (see RELEASING.md), then re-run this workflow."
             exit 1
           fi
-          echo "Release check passed on $GITHUB_SHA: $(jq -r '.[0]' <<<"$runs")"
+          echo "Full test suite passed on $GITHUB_SHA: $(jq -r '.[0]' <<<"$runs")"
 
   # Run the full CI pipeline against the tagged commit before publishing.
   # This closes the gap where a merge-squash to main could introduce a
