@@ -99,7 +99,7 @@ cleanup() {
     pid="$(gql 'query($w: String!) { projects(workspaceId: $w) { edges { node { id name } } } }' \
       "{\"w\":\"$WORKSPACE_ID\"}" | jq -r --arg n "$NAME" '.data.projects.edges[].node | select(.name == $n) | .id')"
     for p in $pid; do
-      echo "Deleting leftover project $NAME ($p)"
+      echo "Project $NAME ($p) is still listed after destroy; deleting it"
       gql 'mutation($id: String!) { projectDelete(id: $id) }' "{\"id\":\"$p\"}" >/dev/null || status=1
     done
   else

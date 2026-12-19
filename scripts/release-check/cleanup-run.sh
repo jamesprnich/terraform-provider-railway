@@ -7,7 +7,7 @@
 #
 # <tag> is RAILWAY_TEST_RUN_TAG (run-tag.sh): the tests put the run's tag
 # into every project name they create. Each job cleans only its own kind,
-# because the jobs of one run share the tag and run at the same time. There is no wider sweep, because
+# because the jobs of one run share the tag. There is no wider sweep, because
 # the workspace may hold other projects.
 #
 # Environment: RAILWAY_TOKEN (workspace token), RAILWAY_TEST_WORKSPACE_ID,
@@ -55,12 +55,15 @@ while :; do
 done
 
 status=0
+deleted=0
 for id in "${ids[@]}"; do
   out="$(gql 'mutation($id: String!) { projectDelete(id: $id) }' "$(jq -n --arg id "$id" '{id: $id}')")" || { status=1; continue; }
   if [ "$(jq '.errors | length' <<<"$out")" != "0" ]; then
     echo "::warning::Could not delete project $id: $(jq -c '[.errors[].message]' <<<"$out")"
     status=1
+    continue
   fi
+  deleted=$((deleted + 1))
 done
-echo "Deleted ${#ids[@]} leftover project(s) named $PREFIX$TAG*."
+echo "Found ${#ids[@]} leftover project(s) named $PREFIX$TAG*; deleted $deleted."
 exit "$status"

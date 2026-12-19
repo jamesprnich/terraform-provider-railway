@@ -28,7 +28,10 @@ it; they run the normal CI (build, lint, unit tests). Run it:
 
 The Railway jobs use the `acceptance-tests` environment, which needs a
 reviewer's approval on every run: the Railway token is only used on a run a
-maintainer approved. Approving hands the run's code a token that reaches
+maintainer approved. The upgrade test runs after the acceptance tests, not
+beside them, because Railway allows one new project per workspace every 30
+seconds, so each run asks for approval twice: once for the acceptance tests
+and again for the upgrade test. Approving hands the run's code a token that reaches
 every project in the workspace. Before approving, check:
 
 - the workflow file on the run page is `full-test-suite.yml` or
@@ -100,7 +103,8 @@ trusted domains): they change settings for the whole workspace.
    section in `CHANGELOG.md` (the release workflow refuses a tag without
    one).
 2. **Actions > Full test suite > Run workflow** on `main`, and approve the
-   `acceptance-tests` deployment.
+   `acceptance-tests` deployment for the acceptance tests, then again for
+   the upgrade test when it starts.
 3. Wait for **Full test suite passed**. It takes about 30 minutes. If it
    fails, fix the cause on `main` and run it again on the new commit.
 4. Tag the commit the suite ran on (shown in the run) and push the tag:
