@@ -23,7 +23,9 @@ func TestAccPrivateNetworkEndpointResourceDefault(t *testing.T) {
 				Config: testAccPrivateNetworkEndpointResourceConfig(name),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet("railway_private_network_endpoint.test", "id"),
-					resource.TestCheckResourceAttr("railway_private_network_endpoint.test", "environment_id", testAccEnvironmentId),
+					// The service's environment: the fixture environment with a
+					// project token, an environment the test creates otherwise.
+					resource.TestCheckResourceAttrPair("railway_private_network_endpoint.test", "environment_id", "railway_service.pne", "environment_id"),
 					resource.TestCheckResourceAttrPair("railway_private_network_endpoint.test", "service_id", "railway_service.pne", "id"),
 					resource.TestCheckResourceAttrSet("railway_private_network_endpoint.test", "dns_name"),
 					resource.TestCheckResourceAttrSet("railway_private_network_endpoint.test", "private_ips.#"),
