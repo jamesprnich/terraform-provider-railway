@@ -20,7 +20,7 @@ var regexpRuleID = regexp.MustCompile(`^rul_[a-z0-9]+$`)
 // place, imported, extended with more rules, and cleared on destroy. The
 // service and domain are destroyed with the test.
 func TestAccEdgeRulesResource(t *testing.T) {
-	name := testAccName("edge-" + acctest.RandString(6))
+	name := testAccName("edge-" + acctest.RandString(4))
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },

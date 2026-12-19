@@ -78,7 +78,7 @@ func TestAccLifecycle_forkTopology(t *testing.T) {
 	testAccSkipIfProjectScoped(t, "creates and deletes its own Railway project")
 	// Each run gets its own randomly-suffixed project name so parallel runs
 	// or crashed prior runs do not collide.
-	projectName := testAccName("fork-" + acctest.RandString(6))
+	projectName := testAccName("fork-" + acctest.RandString(4))
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
@@ -171,7 +171,7 @@ func TestAccLifecycle_forkTopology(t *testing.T) {
 // at apply. Runs only a plan (ExpectError on step 1), so no live mutations.
 func TestAccLifecycle_strictModeRejectsMissingScope(t *testing.T) {
 	testAccSkipIfProjectScoped(t, "creates and deletes its own Railway project")
-	projectName := testAccName("strict-" + acctest.RandString(6))
+	projectName := testAccName("strict-" + acctest.RandString(4))
 
 	t.Run("service_without_environment_id", func(t *testing.T) {
 		resource.Test(t, resource.TestCase{
@@ -226,7 +226,7 @@ resource "railway_environment" "bad" {
 // environment can be created without being a fork.
 func TestAccLifecycle_permissiveModeAllowsUnscoped(t *testing.T) {
 	testAccSkipIfProjectScoped(t, "creates and deletes its own Railway project")
-	projectName := testAccName("permissive-" + acctest.RandString(6))
+	projectName := testAccName("permissive-" + acctest.RandString(4))
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },

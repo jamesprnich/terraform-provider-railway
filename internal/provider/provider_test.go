@@ -44,12 +44,18 @@ func testAccPreCheck(t *testing.T) {
 }
 
 // testAccRunTag, from RAILWAY_TEST_RUN_TAG, goes into the name of every
-// project an acceptance run creates (CI sets it to the workflow run's id).
-// A cleanup step that always runs can then delete exactly that run's
-// leftovers, even when the test process was killed.
+// project an acceptance run creates (CI derives it from the workflow run, see
+// scripts/release-check/run-tag.sh). A cleanup step that always runs can then
+// delete exactly that run's leftovers, even when the test process was killed.
 var testAccRunTag = os.Getenv("RAILWAY_TEST_RUN_TAG")
 
-var testAccRunTagPattern = regexp.MustCompile(`^[a-z0-9-]*$`)
+// The tag is empty or four lower-case letters or digits and a dash: Railway
+// allows at most 32 characters in a project or environment name, and
+// TestAccNames_fitRailwayLimits checks every generated name fits.
+var testAccRunTagPattern = regexp.MustCompile(`^([a-z0-9]{4}-)?$`)
+
+// railwayMaxNameLength is Railway's limit on project and environment names.
+const railwayMaxNameLength = 32
 
 // testAccName returns the name for a project or service an acceptance test
 // creates: "tf-acc-", the run tag, then name.
@@ -149,7 +155,7 @@ func TestMain(m *testing.M) {
 		log.Fatal("RAILWAY_TEST_WORKSPACE_ID must be set for acceptance tests")
 	}
 	if !testAccRunTagPattern.MatchString(testAccRunTag) {
-		log.Fatal("RAILWAY_TEST_RUN_TAG may only hold lower-case letters, digits and '-'")
+		log.Fatal("RAILWAY_TEST_RUN_TAG must be empty or four lower-case letters or digits and '-'")
 	}
 
 	ctx := context.Background()

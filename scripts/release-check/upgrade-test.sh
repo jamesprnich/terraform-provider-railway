@@ -47,7 +47,9 @@ PREVIOUS_VERSION="${PREVIOUS_VERSION#v}"
 echo "Upgrade test: $PREVIOUS_VERSION -> this commit ($(git -C "$ROOT" rev-parse --short HEAD))"
 
 WORK="$(mktemp -d)"
-NAME="tf-upgrade-${RAILWAY_TEST_RUN_TAG:-}$(head -c 4 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+# Railway allows 32 characters in a name: "tf-upg-", the run tag (five
+# characters at most), four hex digits, then "-worker" for a service.
+NAME="tf-upg-${RAILWAY_TEST_RUN_TAG:-}$(head -c 2 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 TF_VARS=(-var "name=$NAME" -var "project_id=$PROJECT_ID" -var "environment_id=$ENVIRONMENT_ID" -var "workspace_id=$WORKSPACE_ID")
 
 gql() { # gql <query> <variables-json>

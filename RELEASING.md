@@ -40,9 +40,10 @@ every project in the workspace. Before approving, check:
 
 Every Railway project the tests create has the run's id in its name, and a
 final step deletes that run's projects, including after an ordinary cancel
-or timeout. It cannot run after a forced cancel or a lost runner: look for
-projects named `tf-acc-r<run id>-` or `tf-upgrade-r<run id>-` and delete
-them by hand. The cleanup scripts delete nothing else.
+or timeout. It cannot run after a forced cancel or a lost runner: the run's log
+prints its tag (four characters and a dash, from
+`scripts/release-check/run-tag.sh`); delete the projects named
+`tf-acc-<tag>` or `tf-upg-<tag>` by hand. The cleanup scripts delete nothing else.
 
 One run of this workflow or `acceptance.yml` happens at a time. A run
 waiting for approval holds that slot, and a newer queued run replaces an

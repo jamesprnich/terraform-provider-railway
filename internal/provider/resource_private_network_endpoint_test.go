@@ -13,7 +13,7 @@ import (
 // first deploys, so the test deploys its own service (railway_service_instance
 // deploys on create) and the endpoint depends on that deploy.
 func TestAccPrivateNetworkEndpointResourceDefault(t *testing.T) {
-	name := testAccName("pne-" + acctest.RandString(6))
+	name := testAccName("pne-" + acctest.RandString(4))
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,

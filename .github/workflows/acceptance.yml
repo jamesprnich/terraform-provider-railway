@@ -12,9 +12,6 @@ permissions:
 concurrency:
   group: railway-acceptance
   cancel-in-progress: false
-env:
-  # Goes into every Railway project name; see scripts/release-check/cleanup-run.sh.
-  RAILWAY_TEST_RUN_TAG: r${{ github.run_id }}-${{ github.run_attempt }}-
 jobs:
   acceptance:
     name: Acceptance Tests
@@ -27,6 +24,13 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+      - name: Run tag
+        # Goes into the name of every Railway project this run creates, so
+        # the cleanup step deletes exactly this run's leftovers.
+        run: |
+          tag="$(scripts/release-check/run-tag.sh)"
+          echo "Run tag: $tag"
+          echo "RAILWAY_TEST_RUN_TAG=$tag" >> "$GITHUB_ENV"
       - name: Install Go
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:

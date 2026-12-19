@@ -344,14 +344,15 @@ func testAccCheckProjectDestroy(s *terraform.State) error {
 		if rs.Type != "railway_project" {
 			continue
 		}
-		_, err := getProject(ctx, client, rs.Primary.ID)
-		if isNotFound(err) {
-			continue
-		}
-		if err != nil {
+		// projectDelete returns before every read stops seeing the project.
+		id := rs.Primary.ID
+		err := testAccWaitUntilGone(func() error {
+			_, err := getProject(ctx, client, id)
 			return err
+		})
+		if err != nil {
+			return fmt.Errorf("railway_project %s still exists after destroy: %w", id, err)
 		}
-		return fmt.Errorf("railway_project %s still exists after destroy", rs.Primary.ID)
 	}
 	return nil
 }

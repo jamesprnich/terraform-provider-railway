@@ -2,20 +2,20 @@
 # Delete the Railway projects one CI run left behind, for example when the
 # run was cancelled or timed out before the tests could clean up.
 #
-# Only projects whose names start with "tf-acc-<tag>" or "tf-upgrade-<tag>"
-# are deleted, where <tag> is RAILWAY_TEST_RUN_TAG: the tests put the run's
-# tag into every project name they create. There is no wider sweep, because
+# Only projects whose names start with "tf-acc-<tag>" or "tf-upg-<tag>" are
+# deleted, where <tag> is RAILWAY_TEST_RUN_TAG (run-tag.sh): the tests put the
+# run's tag into every project name they create. There is no wider sweep, because
 # the workspace may hold other projects.
 #
 # Environment: RAILWAY_TOKEN (workspace token), RAILWAY_TEST_WORKSPACE_ID,
-# RAILWAY_TEST_RUN_TAG (lower-case letters, digits and '-', ending in '-').
+# RAILWAY_TEST_RUN_TAG (four lower-case letters or digits and '-').
 set -euo pipefail
 
 : "${RAILWAY_TOKEN:?RAILWAY_TOKEN must be set}"
 : "${RAILWAY_TEST_WORKSPACE_ID:?RAILWAY_TEST_WORKSPACE_ID must be set}"
 TAG="${RAILWAY_TEST_RUN_TAG:-}"
-if ! [[ "$TAG" =~ ^[a-z0-9][a-z0-9-]*-$ ]]; then
-  echo "::error::RAILWAY_TEST_RUN_TAG must be set to the run's tag (for example r123-1-)." >&2
+if ! [[ "$TAG" =~ ^[a-z0-9]{4}-$ ]]; then
+  echo "::error::RAILWAY_TEST_RUN_TAG must be set to the run's tag (four letters or digits and '-', see run-tag.sh)." >&2
   exit 1
 fi
 API="https://backboard.railway.com/graphql/v2"
@@ -39,7 +39,7 @@ while :; do
     [ -n "$id" ] || continue
     echo "Leftover from this run: $name ($id)"
     ids+=("$id")
-  done < <(jq -r --arg a "tf-acc-$TAG" --arg u "tf-upgrade-$TAG" \
+  done < <(jq -r --arg a "tf-acc-$TAG" --arg u "tf-upg-$TAG" \
     '.data.projects.edges[].node | select((.name | startswith($a)) or (.name | startswith($u))) | [.id, .name] | @tsv' <<<"$page")
   [ "$(jq -r '.data.projects.pageInfo.hasNextPage' <<<"$page")" = "true" ] || break
   after="$(jq '.data.projects.pageInfo.endCursor' <<<"$page")"
