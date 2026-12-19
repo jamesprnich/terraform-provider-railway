@@ -37,6 +37,8 @@ Brings the provider up to date with Railway's API as of 16 Dec 2026 (the previou
   * `ServiceInstanceUpdateInput`: `healthcheckType`, `healthcheckPort`, `healthcheckCommand`, `preDeployTimeoutSeconds`, `hideUnhealthyReplicas`, `tracingEnabled`, `autoInstrumentationEnabled`
 
   A new unit test (`TestGeneratedInputs_optionalFieldsAreOmittable`) fails when an optional input field is neither annotated nor listed as deliberately always sent, so a future schema refresh cannot reintroduce this.
+* **Environment creation rate limit:** Railway now words its limit as "You are creating environments too quickly. This workspace allows 1 environment per 30 seconds." The provider did not recognise that wording, so creating environments in quick succession failed instead of waiting and retrying. It now retries on both the old and the new wording.
+* **Domain deletes:** Railway sometimes refuses to delete a service or custom domain with "Failed to delete ..., please try again". Destroy now repeats the delete for up to a minute instead of failing.
 * **`schema.graphql` refreshed** from Railway's live API and the client regenerated.
 * **Checked, no change needed:**
   * Deprecated fields: the provider reads none of the fields Railway has marked deprecated.

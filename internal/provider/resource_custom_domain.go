@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/Khan/genqlient/graphql"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
@@ -456,7 +457,11 @@ func (r *CustomDomainResource) Delete(ctx context.Context, req resource.DeleteRe
 		return
 	}
 
-	_, err := deleteCustomDomain(ctx, *r.client, data.Id.ValueString())
+	// Railway sometimes answers "Failed to delete ..., please try again".
+	err := retryTransientDeleteContext(ctx, 60*time.Second, func() error {
+		_, err := deleteCustomDomain(ctx, *r.client, data.Id.ValueString())
+		return err
+	})
 
 	if err != nil && !isNotFoundOrGone(err) && !isOperationInProgress(err) {
 		resp.Diagnostics.AddError("Client Error", fmt.Sprintf("Unable to delete custom domain, got error: %s", err))
