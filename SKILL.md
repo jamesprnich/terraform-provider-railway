@@ -1,6 +1,6 @@
 ---
 name: railway-provider
-description: Deploy and manage Railway infrastructure using the Railway OpenTofu Provider (v0.11.5)
+description: Deploy and manage Railway infrastructure using the Railway OpenTofu Provider (v0.12.0)
 ---
 
 # railway-provider
@@ -230,6 +230,8 @@ resource "railway_private_network_endpoint" "postgres" {
 ```
 
 Services can then reach each other via `<service-name>.railway.internal`.
+
+Upgrading from v0.11.x: set `name = "railway"` on `railway_private_network`, remove `tags` from both resources (read-only since v0.12.0), and drop `service_name` from the endpoint (deprecated and ignored). Destroying either resource now only removes it from state. See the 0.12.0 entry in `CHANGELOG.md`.
 
 ### Edge Rules (origin lock)
 
