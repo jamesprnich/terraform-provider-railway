@@ -166,10 +166,17 @@ func TestMain(m *testing.M) {
 
 	// Create test project with a unique name.
 	testAccProjectName = testAccName(fmt.Sprintf("%d", time.Now().Unix()))
-	projectResp, err := createProject(ctx, client, ProjectCreateInput{
-		Name:                   testAccProjectName,
-		DefaultEnvironmentName: "production",
-		WorkspaceId:            &testAccWorkspaceId,
+	// Railway allows one new project per workspace every 30 seconds, so wait
+	// out that limit the same way railway_project does.
+	var projectResp *createProjectResponse
+	err := retryOnCooldownContext(ctx, 90*time.Second, func() error {
+		var callErr error
+		projectResp, callErr = createProject(ctx, client, ProjectCreateInput{
+			Name:                   testAccProjectName,
+			DefaultEnvironmentName: "production",
+			WorkspaceId:            &testAccWorkspaceId,
+		})
+		return callErr
 	})
 	if err != nil {
 		log.Fatalf("TestMain: failed to create test project: %s", err)
