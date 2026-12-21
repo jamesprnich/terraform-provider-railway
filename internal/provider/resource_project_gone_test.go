@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/Khan/genqlient/graphql"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -163,5 +164,69 @@ func TestProjectGoneFromWorkspace_pages(t *testing.T) {
 		if err != nil || got != want {
 			t.Errorf("projectGoneFromWorkspace(%q) = %v, %v; want %v", id, got, err, want)
 		}
+	}
+}
+
+// newLaggingDeleteMockServer serves a project that Railway still returns for
+// staleReads reads after its deletion, then answers "Not Authorized" while the
+// workspace keeps listing it for staleLists more listings, then drops it.
+// staleLists < 0 means the workspace never drops it.
+func newLaggingDeleteMockServer(t *testing.T, staleReads, staleLists int32) *httptest.Server {
+	t.Helper()
+	project := `{"id":"` + goneTestProjectId + `","name":"gone-test","description":"","isPublic":false,"prDeploys":false,"workspace":{"id":"` + goneTestWorkspaceId + `"},"environments":{"edges":[]}}`
+	var reads, lists int32
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req mockGraphqlRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Errorf("mock server: %s", err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch req.OperationName {
+		case "getProject":
+			if atomic.AddInt32(&reads, 1) <= staleReads {
+				_, _ = fmt.Fprint(w, `{"data":{"project":`+project+`}}`)
+				return
+			}
+			_, _ = fmt.Fprint(w, `{"errors":[{"message":"Not Authorized","path":["project"]}],"data":null}`)
+		case "listWorkspaceProjects":
+			edges := `{"node":{"id":"other"}}`
+			if n := atomic.AddInt32(&lists, 1); staleLists < 0 || n <= staleLists {
+				edges += `,{"node":{"id":"` + goneTestProjectId + `"}}`
+			}
+			_, _ = fmt.Fprint(w, `{"data":{"projects":{"edges":[`+edges+`],"pageInfo":{"hasNextPage":false,"endCursor":"c1"}}}}`)
+		default:
+			t.Errorf("mock server: unexpected operation %q", req.OperationName)
+		}
+	}))
+}
+
+// TestWaitUntilProjectGone_waitsOutRailwayLag proves the disappears test's
+// wait: it keeps polling while Railway still returns the deleted project and
+// while the workspace still lists it, and returns once both have caught up.
+func TestWaitUntilProjectGone_waitsOutRailwayLag(t *testing.T) {
+	server := newLaggingDeleteMockServer(t, 1, 1)
+	defer server.Close()
+	client := graphql.NewClient(server.URL, server.Client())
+
+	if err := testAccWaitUntilProjectGone(client, goneTestProjectId, goneTestWorkspaceId, 30*time.Second); err != nil {
+		t.Fatalf("expected the project to count as gone, got: %s", err)
+	}
+}
+
+// TestWaitUntilProjectGone_isBounded proves the wait gives up with an
+// error when the workspace never stops listing the project.
+func TestWaitUntilProjectGone_isBounded(t *testing.T) {
+	server := newLaggingDeleteMockServer(t, 0, -1)
+	defer server.Close()
+	client := graphql.NewClient(server.URL, server.Client())
+
+	start := time.Now()
+	err := testAccWaitUntilProjectGone(client, goneTestProjectId, goneTestWorkspaceId, 3*time.Second)
+	if err == nil {
+		t.Fatal("expected an error while the workspace still lists the project")
+	}
+	if elapsed := time.Since(start); elapsed > 20*time.Second {
+		t.Fatalf("the wait ran for %s, past its 3s limit", elapsed)
 	}
 }

@@ -29,8 +29,13 @@ func testAccNewClient() graphql.Client {
 // testAccWaitUntilGone polls the check function until it returns a not-found error,
 // confirming the resource has been fully removed from Railway's API (eventual consistency).
 func testAccWaitUntilGone(check func() error) error {
+	return testAccWaitUntilGoneWithin(30*time.Second, check)
+}
+
+// testAccWaitUntilGoneWithin is testAccWaitUntilGone with its own time limit.
+func testAccWaitUntilGoneWithin(timeout time.Duration, check func() error) error {
 	ctx := context.Background()
-	return retry.RetryContext(ctx, 30*time.Second, func() *retry.RetryError {
+	return retry.RetryContext(ctx, timeout, func() *retry.RetryError {
 		err := check()
 		if err == nil {
 			// Resource still exists — keep polling
@@ -53,9 +58,40 @@ func testAccCheckProjectDisappears(resourceName string) resource.TestCheckFunc {
 			return fmt.Errorf("resource not found in state: %s", resourceName)
 		}
 		client := testAccNewClient()
-		_, err := deleteProject(context.Background(), client, rs.Primary.ID)
-		return err
+		if _, err := deleteProject(context.Background(), client, rs.Primary.ID); err != nil {
+			return err
+		}
+		// Railway keeps returning a deleted project for a while. Wait until it
+		// is gone by the provider's own rule, so the refresh that follows sees
+		// the deletion.
+		return testAccWaitUntilProjectGone(client, rs.Primary.ID, rs.Primary.Attributes["workspace_id"], testAccProjectGoneTimeout)
 	}
+}
+
+// testAccProjectGoneTimeout bounds how long the tests wait for Railway to stop
+// returning a deleted project.
+const testAccProjectGoneTimeout = 3 * time.Minute
+
+// testAccWaitUntilProjectGone waits until Railway treats the project as
+// deleted the way the provider's Read does: reading it answers "Not
+// Authorized" and its workspace no longer lists it. Any other error ends the
+// wait at once.
+func testAccWaitUntilProjectGone(client graphql.Client, id, workspaceId string, timeout time.Duration) error {
+	ctx := context.Background()
+	return testAccWaitUntilGoneWithin(timeout, func() error {
+		_, err := getProject(ctx, client, id)
+		if isNotAuthorized(err) && workspaceId != "" {
+			gone, listErr := projectGoneFromWorkspace(ctx, client, workspaceId, id)
+			if listErr != nil {
+				return listErr
+			}
+			if gone {
+				return &NotFoundError{ResourceType: "project", Id: id}
+			}
+			return nil // still listed: keep waiting
+		}
+		return err
+	})
 }
 
 // testAccCheckEnvironmentDisappears deletes the environment externally via the API.
@@ -339,7 +375,6 @@ func testAccCheckVolumeDisappears(resourceName string) resource.TestCheckFunc {
 // testAccCheckProjectDestroy verifies all railway_project resources have been deleted.
 func testAccCheckProjectDestroy(s *terraform.State) error {
 	client := testAccNewClient()
-	ctx := context.Background()
 	for _, rs := range s.RootModule().Resources {
 		if rs.Type != "railway_project" {
 			continue
@@ -348,16 +383,7 @@ func testAccCheckProjectDestroy(s *terraform.State) error {
 		// and Railway then answers a read of it with "Not Authorized": the
 		// project counts as gone once its workspace no longer lists it.
 		id := rs.Primary.ID
-		workspaceId := rs.Primary.Attributes["workspace_id"]
-		err := testAccWaitUntilGone(func() error {
-			_, err := getProject(ctx, client, id)
-			if isNotAuthorized(err) && workspaceId != "" {
-				if gone, listErr := projectGoneFromWorkspace(ctx, client, workspaceId, id); listErr == nil && gone {
-					return &NotFoundError{}
-				}
-			}
-			return err
-		})
+		err := testAccWaitUntilProjectGone(client, id, rs.Primary.Attributes["workspace_id"], testAccProjectGoneTimeout)
 		if err != nil {
 			return fmt.Errorf("railway_project %s still exists after destroy: %w", id, err)
 		}
